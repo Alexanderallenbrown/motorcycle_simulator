@@ -6,8 +6,8 @@
   <title>ISO 8855 11-DOF Motorcycle Dynamics Simulator</title>
   <style>
     :root {
-      --panel-bg: rgba(18, 22, 29, 0.88);
-      --panel-border: rgba(255, 255, 255, 0.14);
+      --panel-bg: rgba(15, 23, 34, 0.86);
+      --panel-border: rgba(255, 255, 255, 0.16);
       --text: #f0f4f8;
       --muted: #9fb3c8;
       --accent: #38bdf8;
@@ -21,7 +21,7 @@
       margin: 0;
       overflow: hidden;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: #0b0e14;
+      background: #87ceeb;
       color: var(--text);
       user-select: none;
     }
@@ -39,7 +39,7 @@
       padding: 12px 14px;
       z-index: 10;
       font-size: 12.5px;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.38);
     }
     .panel h1 {
       font-size: 15px;
@@ -136,7 +136,7 @@
     .tel-item {
       display: flex;
       flex-direction: column;
-      background: rgba(0, 0, 0, 0.25);
+      background: rgba(0, 0, 0, 0.28);
       padding: 4px 7px;
       border-radius: 4px;
     }
@@ -194,7 +194,6 @@
   <h1>MDS-11DOF &bull; ISO 8855</h1>
   <div style="color: var(--muted); font-size: 11px;">Nonlinear Motorcycle Dynamics &amp; LQR Rider</div>
 
-  <!-- Theory & Derivations Navigation -->
   <div class="doc-links">
     <a class="doc-badge" href="motorcycle_model_11dof.html" target="_blank">11-DOF Derivation</a>
     <a class="doc-badge" href="motorcycle_rider_lqr.html" target="_blank">LQR Rider Theory</a>
@@ -335,7 +334,7 @@
   import { VehicleBenchmark } from './js/VehicleBenchmark.js';
 
   // =========================================================================
-  // 1. FALLBACK INI STRINGS (Used only if external .txt fetch fails, e.g. file://)
+  // 1. FALLBACK INI STRINGS (Used only if external .txt fetch fails)
   // =========================================================================
   const FALLBACK_BIKE_TXT = `# ISO 8855 11-DOF Motorcycle Parameters
 m_b = 225.0
@@ -479,7 +478,6 @@ r_steer = 0.15
     return pts.length >= 2 ? pts : buildFallbackRoad();
   }
 
-  // Helper to sample 3D road Z & pitch for visual markers
   function queryRoadVisualZ(pts, X, Y) {
     if (!pts || pts.length < 2) return 0.0;
     let bestDistSq = Infinity;
@@ -499,15 +497,136 @@ r_steer = 0.15
   }
 
   // =========================================================================
-  // 2. THREE.JS SCENE SETUP (Mapped from ISO 8855 to Three.js Y-Up)
-  // ISO (+X fwd, +Y left, +Z up) -> Three.js (x = X, y = Z, z = -Y)
+  // 2. PROCEDURAL TEXTURES (ASPHALT + GRASS) & SKY DOME
+  // =========================================================================
+  function createAsphaltTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+
+    // Base dark aggregate asphalt
+    ctx.fillStyle = '#262b33';
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Fine mineral speckle grain
+    for (let i = 0; i < 24000; i++) {
+      const x = Math.random() * 512;
+      const y = Math.random() * 512;
+      const shade = 28 + Math.floor(Math.random() * 34);
+      ctx.fillStyle = `rgb(${shade},${shade + 2},${shade + 5})`;
+      ctx.fillRect(x, y, 2, 2);
+    }
+
+    // Subtle tire wear tracks in left/right lanes
+    const wearGradL = ctx.createLinearGradient(110, 0, 210, 0);
+    wearGradL.addColorStop(0, 'rgba(15,18,22,0)');
+    wearGradL.addColorStop(0.5, 'rgba(15,18,22,0.22)');
+    wearGradL.addColorStop(1, 'rgba(15,18,22,0)');
+    ctx.fillStyle = wearGradL;
+    ctx.fillRect(110, 0, 100, 512);
+
+    const wearGradR = ctx.createLinearGradient(302, 0, 402, 0);
+    wearGradR.addColorStop(0, 'rgba(15,18,22,0)');
+    wearGradR.addColorStop(0.5, 'rgba(15,18,22,0.22)');
+    wearGradR.addColorStop(1, 'rgba(15,18,22,0)');
+    ctx.fillStyle = wearGradR;
+    ctx.fillRect(302, 0, 100, 512);
+
+    // Crisp white outer shoulder lines
+    ctx.fillStyle = 'rgba(241, 245, 249, 0.88)';
+    ctx.fillRect(18, 0, 10, 512);
+    ctx.fillRect(484, 0, 10, 512);
+
+    // Dashed yellow centerline stripe
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.90)';
+    ctx.fillRect(252, 32, 8, 192);
+    ctx.fillRect(252, 288, 8, 192);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = 8;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  function createGrassTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#36682c';
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Multi-tone organic grass blades and turf patches
+    const greens = ['#2b5622', '#3f7833', '#4b873b', '#2f5e25', '#559241'];
+    for (let i = 0; i < 28000; i++) {
+      const x = Math.random() * 512;
+      const y = Math.random() * 512;
+      ctx.fillStyle = greens[i % greens.length];
+      ctx.fillRect(x, y, 2, 4);
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(240, 240);
+    tex.anisotropy = 4;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  function createSkyDome() {
+    const skyGeo = new THREE.SphereGeometry(950, 32, 20);
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: {
+        topColor: { value: new THREE.Color(0x1e56a0) },
+        horizonColor: { value: new THREE.Color(0xc7e4ff) },
+        bottomColor: { value: new THREE.Color(0x7fb069) },
+        sunDir: { value: new THREE.Vector3(0.4, 0.65, 0.3).normalize() }
+      },
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 topColor;
+        uniform vec3 horizonColor;
+        uniform vec3 bottomColor;
+        uniform vec3 sunDir;
+        varying vec3 vWorldPos;
+        void main() {
+          vec3 d = normalize(vWorldPos);
+          float h = d.y;
+          vec3 col = h >= 0.0
+            ? mix(horizonColor, topColor, pow(clamp(h, 0.0, 1.0), 0.55))
+            : mix(horizonColor, bottomColor, clamp(-h * 6.0, 0.0, 1.0));
+          float sunAmt = max(dot(d, sunDir), 0.0);
+          col += vec3(1.0, 0.95, 0.82) * pow(sunAmt, 48.0) * 0.45;
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `
+    });
+    return new THREE.Mesh(skyGeo, skyMat);
+  }
+
+  // =========================================================================
+  // 3. THREE.JS SCENE SETUP (Mapped from ISO 8855 to Three.js Y-Up)
   // =========================================================================
   const container = document.getElementById('canvas-container');
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0f172a);
-  scene.fog = new THREE.FogExp2(0x0f172a, 0.0025);
+  scene.background = new THREE.Color(0xc7e4ff);
+  scene.fog = new THREE.FogExp2(0xc7e4ff, 0.0014);
 
-  const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 1000);
+  const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 1500);
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
@@ -516,14 +635,34 @@ r_steer = 0.15
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
 
-  scene.add(new THREE.AmbientLight(0xffffff, 0.65));
-  const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
-  dirLight.position.set(40, 80, 30);
+  // Sky Dome & Natural Daylight Lighting
+  const skyDome = createSkyDome();
+  scene.add(skyDome);
+
+  const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x2f5e25, 0.85);
+  scene.add(hemiLight);
+
+  const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
+  dirLight.position.set(60, 110, 45);
   dirLight.castShadow = true;
   scene.add(dirLight);
 
-  const grid = new THREE.GridHelper(1200, 120, 0x334155, 0x1e293b);
-  scene.add(grid);
+  // Expansive Green Grass Ground Plane
+  const grassTexture = createGrassTexture();
+  const grassPlaneMat = new THREE.MeshStandardMaterial({
+    map: grassTexture,
+    roughness: 0.92,
+    metalness: 0.0
+  });
+  const grassGround = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), grassPlaneMat);
+  grassGround.rotation.x = -Math.PI / 2;
+  grassGround.position.set(320, -0.03, -60);
+  grassGround.receiveShadow = true;
+  scene.add(grassGround);
+
+  const asphaltTexture = createAsphaltTexture();
+  const vergeTexture = createGrassTexture();
+  vergeTexture.repeat.set(6, 90);
 
   let roadPoints = buildFallbackRoad();
   let roadGroup = new THREE.Group();
@@ -533,13 +672,17 @@ r_steer = 0.15
     scene.remove(roadGroup);
     roadGroup = new THREE.Group();
 
-    const linePts = roadPoints.map(p => new THREE.Vector3(p.X, p.Z + 0.03, -p.Y));
-    const centerGeo = new THREE.BufferGeometry().setFromPoints(linePts);
-    const centerMat = new THREE.LineBasicMaterial({ color: 0x38bdf8 });
-    roadGroup.add(new THREE.Line(centerGeo, centerMat));
+    const roadVerts = [];
+    const roadUVs = [];
+    const roadIndices = [];
 
-    const ribbonVerts = [];
-    const halfWidth = 4.2;
+    const grassVerts = [];
+    const grassUVs = [];
+    const grassIndices = [];
+
+    const halfRoadWidth = 4.2;
+    const vergeWidth = 28.0;
+
     for (let i = 0; i < roadPoints.length; i++) {
       const p = roadPoints[i];
       const pNext = roadPoints[Math.min(i + 1, roadPoints.length - 1)];
@@ -549,20 +692,63 @@ r_steer = 0.15
       const len = Math.max(1e-4, Math.hypot(dx, dy));
       const nx = -dy / len;
       const ny = dx / len;
-      ribbonVerts.push(p.X + nx * halfWidth, p.Z + 0.01, -(p.Y + ny * halfWidth));
-      ribbonVerts.push(p.X - nx * halfWidth, p.Z + 0.01, -(p.Y - ny * halfWidth));
+
+      const vCoord = (p.station ?? i * 5.0) / 8.0;
+
+      // Asphalt ribbon vertices & UVs
+      roadVerts.push(p.X + nx * halfRoadWidth, p.Z + 0.015, -(p.Y + ny * halfRoadWidth));
+      roadVerts.push(p.X - nx * halfRoadWidth, p.Z + 0.015, -(p.Y - ny * halfRoadWidth));
+      roadUVs.push(0.0, vCoord, 1.0, vCoord);
+
+      // Flanking green grass shoulders (left & right of road)
+      grassVerts.push(p.X + nx * (halfRoadWidth + vergeWidth), p.Z - 0.005, -(p.Y + ny * (halfRoadWidth + vergeWidth)));
+      grassVerts.push(p.X + nx * halfRoadWidth, p.Z - 0.005, -(p.Y + ny * halfRoadWidth));
+      grassVerts.push(p.X - nx * halfRoadWidth, p.Z - 0.005, -(p.Y - ny * halfRoadWidth));
+      grassVerts.push(p.X - nx * (halfRoadWidth + vergeWidth), p.Z - 0.005, -(p.Y - ny * (halfRoadWidth + vergeWidth)));
+      grassUVs.push(0, vCoord, 1, vCoord, 0, vCoord, 1, vCoord);
     }
-    const indices = [];
+
     for (let i = 0; i < roadPoints.length - 1; i++) {
       const a = i * 2, b = i * 2 + 1, c = (i + 1) * 2, d = (i + 1) * 2 + 1;
-      indices.push(a, b, c, b, d, c);
+      roadIndices.push(a, b, c, b, d, c);
+
+      const g0 = i * 4, g1 = i * 4 + 1, g2 = i * 4 + 2, g3 = i * 4 + 3;
+      const gn0 = (i + 1) * 4, gn1 = (i + 1) * 4 + 1, gn2 = (i + 1) * 4 + 2, gn3 = (i + 1) * 4 + 3;
+      // Left grass verge
+      grassIndices.push(g0, g1, gn0, g1, gn1, gn0);
+      // Right grass verge
+      grassIndices.push(g2, g3, gn2, g3, gn3, gn2);
     }
+
     const roadGeo = new THREE.BufferGeometry();
-    roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(ribbonVerts, 3));
-    roadGeo.setIndex(indices);
+    roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(roadVerts, 3));
+    roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(roadUVs, 2));
+    roadGeo.setIndex(roadIndices);
     roadGeo.computeVertexNormals();
-    const roadMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
-    roadGroup.add(new THREE.Mesh(roadGeo, roadMat));
+
+    const roadMat = new THREE.MeshStandardMaterial({
+      map: asphaltTexture,
+      roughness: 0.82,
+      metalness: 0.05
+    });
+    const roadMesh = new THREE.Mesh(roadGeo, roadMat);
+    roadMesh.receiveShadow = true;
+    roadGroup.add(roadMesh);
+
+    const vergeGeo = new THREE.BufferGeometry();
+    vergeGeo.setAttribute('position', new THREE.Float32BufferAttribute(grassVerts, 3));
+    vergeGeo.setAttribute('uv', new THREE.Float32BufferAttribute(grassUVs, 2));
+    vergeGeo.setIndex(grassIndices);
+    vergeGeo.computeVertexNormals();
+
+    const vergeMat = new THREE.MeshStandardMaterial({
+      map: vergeTexture,
+      roughness: 0.94,
+      metalness: 0.0
+    });
+    const vergeMesh = new THREE.Mesh(vergeGeo, vergeMat);
+    vergeMesh.receiveShadow = true;
+    roadGroup.add(vergeMesh);
 
     scene.add(roadGroup);
   }
@@ -571,17 +757,19 @@ r_steer = 0.15
   const bikeRoot = new THREE.Group();
   scene.add(bikeRoot);
 
-  const chassisMat = new THREE.MeshStandardMaterial({ color: 0xef4444, metalness: 0.4, roughness: 0.35 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 });
-  const tireMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 });
+  const chassisMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, metalness: 0.45, roughness: 0.3 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.88 });
 
   const frameMesh = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.32, 0.28), chassisMat);
   frameMesh.position.set(0.45, 0.32, 0);
+  frameMesh.castShadow = true;
   bikeRoot.add(frameMesh);
 
   const riderMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.55, 8, 12), darkMat);
   riderMesh.position.set(0.32, 0.72, 0);
   riderMesh.rotation.z = -0.35;
+  riderMesh.castShadow = true;
   bikeRoot.add(riderMesh);
 
   const swingarmPivot = new THREE.Group();
@@ -593,6 +781,7 @@ r_steer = 0.15
 
   const rearWheelMesh = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.08, 14, 28), tireMat);
   rearWheelMesh.position.set(-0.56, -0.09, 0);
+  rearWheelMesh.castShadow = true;
   swingarmPivot.add(rearWheelMesh);
 
   const steerHeadGroup = new THREE.Group();
@@ -613,20 +802,21 @@ r_steer = 0.15
 
   const frontWheelMesh = new THREE.Mesh(new THREE.TorusGeometry(0.245, 0.06, 14, 28), tireMat);
   frontWheelMesh.position.set(0.31, -0.62, 0);
+  frontWheelMesh.castShadow = true;
   forkGroup.add(frontWheelMesh);
 
   const targetMarker = new THREE.Mesh(
     new THREE.SphereGeometry(0.22, 16, 16),
-    new THREE.MeshBasicMaterial({ color: 0x34d399 })
+    new THREE.MeshBasicMaterial({ color: 0x10b981 })
   );
   scene.add(targetMarker);
 
-  const arrowFront = new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(), 1, 0x38bdf8);
-  const arrowRear = new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(), 1, 0xfbbf24);
+  const arrowFront = new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(), 1, 0x0284c7);
+  const arrowRear = new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(), 1, 0xd97706);
   scene.add(arrowFront, arrowRear);
 
   // =========================================================================
-  // 3. ASYNC INITIALIZATION FROM REPO .TXT FILES + SIMULATION LOOP
+  // 4. ASYNC INITIALIZATION FROM REPO .TXT FILES + SIMULATION LOOP
   // =========================================================================
   let activeBikeTxt = FALLBACK_BIKE_TXT;
   let activeRoadTxt = '';
@@ -649,13 +839,12 @@ r_steer = 0.15
     lastCsvLogTime = -1;
     bike.reset(14.0);
     if (rider.reset) rider.reset();
-    else rider.speedIntegral = 0;
 
-    // 0.35s equilibrium sag & balance settle on initial road surface
+    // 0.35s equilibrium sag & balance settle
     for (let i = 0; i < 175; i++) {
       const phi = bike.state[3];
       const pRate = bike.state[12];
-      bike.step(0.002, { tauSteer: -18 * phi - 3.5 * pRate, throttle: 0.15, brakeF: 0, brakeR: 0 });
+      bike.step(0.002, { tauSteer: 18 * phi + 3.5 * pRate, throttle: 0.15, brakeF: 0, brakeR: 0 });
     }
     bike.state[0] = roadPoints[0]?.X ?? 0;
     bike.state[1] = roadPoints[0]?.Y ?? 0;
@@ -710,7 +899,6 @@ r_steer = 0.15
     const [X, Y, Z, phi, theta, psi, delta, sf, beta_s] = bike.state;
     const localRoadZ = tel.roadZ ?? queryRoadVisualZ(roadPoints, X, Y);
 
-    // Map ISO 8855 (X fwd, Y left, Z up) -> Three.js (x = X, y = Z, z = -Y)
     bikeRoot.position.set(X, Z, -Y);
     bikeRoot.rotation.order = 'YXZ';
     bikeRoot.rotation.y = psi;
@@ -720,6 +908,9 @@ r_steer = 0.15
     swingarmPivot.rotation.z = beta_s;
     forkGroup.rotation.y = delta;
     frontWheelMesh.position.y = -0.62 + sf;
+
+    // Keep sky dome centered on camera
+    skyDome.position.copy(camera.position);
 
     const showLA = document.getElementById('chk-lookahead').checked;
     targetMarker.visible = showLA;
@@ -834,7 +1025,7 @@ r_steer = 0.15
   }
 
   // =========================================================================
-  // 4. UI EVENT HANDLERS
+  // 5. UI EVENT HANDLERS
   // =========================================================================
   document.getElementById('btn-run').onclick = () => { running = true; };
   document.getElementById('btn-pause').onclick = () => { running = false; };
