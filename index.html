@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ISO 8855 11-DOF Motorcycle Dynamics Simulator</title>
+  <style>
+    :root {
+      --panel-bg: rgba(18, 22, 29, 0.88);
+      --panel-border: rgba(255, 255, 255, 0.14);
+      --text: #f0f4f8;
+      --muted: #9fb3c8;
+      --accent: #38bdf8;
+      --accent-hover: #7dd3fc;
+      --good: #34d399;
+      --warn: #fbbf24;
+      --danger: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0b0e14;
+      color: var(--text);
+      user-select: none;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+    }
+    .panel {
+      position: fixed;
+      background: var(--panel-bg);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      z-index: 10;
+      font-size: 12.5px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    }
+    .panel h1 {
+      font-size: 15px;
+      margin: 0 0 4px 0;
+      color: var(--accent);
+      letter-spacing: 0.02em;
+    }
+    .panel h2 {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin: 10px 0 6px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+      padding-bottom: 3px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .doc-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 6px 0 8px 0;
+    }
+    .doc-badge {
+      display: inline-block;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: var(--accent);
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-size: 11px;
+      text-decoration: none;
+      transition: background 0.15s;
+    }
+    .doc-badge:hover {
+      background: rgba(56, 189, 248, 0.28);
+      color: #ffffff;
+    }
+    #top-left {
+      top: 12px;
+      left: 12px;
+      width: 310px;
+      max-height: calc(100vh - 24px);
+      overflow-y: auto;
+    }
+    #top-right {
+      top: 12px;
+      right: 12px;
+      width: 285px;
+    }
+    #bottom-bar {
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 14px;
+      align-items: center;
+      padding: 8px 16px;
+    }
+    .btn-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 6px;
+    }
+    button, label.file-btn {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: var(--text);
+      padding: 5px 9px;
+      border-radius: 5px;
+      font-size: 11.5px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    button:hover, label.file-btn:hover {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: var(--accent);
+    }
+    button.active {
+      background: var(--accent);
+      color: #0b0e14;
+      font-weight: 700;
+      border-color: var(--accent);
+    }
+    input[type="file"] { display: none; }
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px 10px;
+    }
+    .tel-item {
+      display: flex;
+      flex-direction: column;
+      background: rgba(0, 0, 0, 0.25);
+      padding: 4px 7px;
+      border-radius: 4px;
+    }
+    .tel-label {
+      font-size: 10px;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    .tel-val {
+      font-family: "SFMono-Regular", Consolas, monospace;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    .bar-wrap {
+      width: 100%;
+      height: 6px;
+      background: rgba(255,255,255,0.12);
+      border-radius: 3px;
+      overflow: hidden;
+      margin-top: 3px;
+    }
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      transition: width 0.05s linear;
+    }
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin: 4px 0;
+      cursor: pointer;
+    }
+    .status-pill {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.164.1/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.164.1/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+
+<div id="canvas-container"></div>
+
+<!-- LEFT CONTROL & DOCUMENTATION PANEL -->
+<div id="top-left" class="panel">
+  <h1>MDS-11DOF &bull; ISO 8855</h1>
+  <div style="color: var(--muted); font-size: 11px;">Nonlinear Motorcycle Dynamics &amp; LQR Rider</div>
+
+  <!-- Theory & Derivations Navigation -->
+  <div class="doc-links">
+    <a class="doc-badge" href="motorcycle_model_11dof.html" target="_blank">11-DOF Derivation</a>
+    <a class="doc-badge" href="motorcycle_rider_lqr.html" target="_blank">LQR Rider Theory</a>
+    <a class="doc-badge" href="rodrigues_rotation_tutorial.html" target="_blank">Rodrigues Tutorial</a>
+    <a class="doc-badge" href="https://alexanderallenbrown.github.io/motorcycle_model_fourth" target="_blank" rel="noopener">4th-Order Whipple</a>
+  </div>
+
+  <h2>Simulation Control</h2>
+  <div class="btn-row">
+    <button id="btn-run" class="active">Run</button>
+    <button id="btn-pause">Pause</button>
+    <button id="btn-reset">Reset</button>
+    <button id="btn-csv">Download CSV (<span id="csv-count">0</span>)</button>
+  </div>
+
+  <div style="font-size: 11px; color: var(--muted); margin: 4px 0;">Render Speed</div>
+  <div class="btn-row" id="speed-btns">
+    <button data-speed="0.25">0.25x</button>
+    <button data-speed="0.5">0.5x</button>
+    <button data-speed="1" class="active">1.0x</button>
+    <button data-speed="2">2.0x</button>
+    <button data-speed="5">5.0x</button>
+  </div>
+
+  <div style="font-size: 11px; color: var(--muted); margin: 4

@@ -1,0 +1,77 @@
+# ISO 8855 11-DOF Motorcycle & 6-Speed Drivetrain Parameters
+# Coordinate System: +X Forward, +Y Left, +Z Up
+
+# --- Sprung Chassis + Rider (Body B, origin at swingarm pivot) ---
+m_b = 225.0          # [kg] Sprung mass (frame + engine + rider)
+Ixx_b = 24.0         # [kg*m^2] Roll moment of inertia
+Iyy_b = 58.0         # [kg*m^2] Pitch moment of inertia
+Izz_b = 52.0         # [kg*m^2] Yaw moment of inertia
+Ixz_b = 3.5          # [kg*m^2] XZ product of inertia
+x_cg_b = 0.48        # [m] CG forward of swingarm pivot
+z_cg_b = 0.42        # [m] CG above swingarm pivot
+
+# --- Front Steered Assembly (Body F) ---
+m_f = 22.0           # [kg] Fork + triple clamps + handlebars + front wheel
+Izz_f = 0.85         # [kg*m^2] Steer inertia about steer axis
+x_h = 0.92           # [m] Steer head X from swingarm pivot
+z_h = 0.62           # [m] Steer head Z from swingarm pivot
+lambda = 0.4189      # [rad] Caster/rake angle (~24.0 deg)
+L_f0 = 0.72          # [m] Nominal fork length along steer axis
+d_f = 0.032          # [m] Triple-clamp fork offset
+
+# --- Rear Swingarm + Rear Wheel ---
+m_r = 28.0           # [kg] Unsprung rear wheel + swingarm
+L_s = 0.56           # [m] Swingarm pivot-to-axle length
+beta_s0 = 0.16       # [rad] Nominal swingarm angle below horizontal (~9.2 deg)
+
+# --- Wheels & Toroidal Tire Geometry ---
+R0_f = 0.245         # [m] Front carcass major radius
+rc_f = 0.060         # [m] Front tire crown radius (R_total = 0.305 m)
+Jyy_f = 0.62         # [kg*m^2] Front wheel spin inertia
+R0_r = 0.230         # [m] Rear carcass major radius
+rc_r = 0.085         # [m] Rear tire crown radius (R_total = 0.315 m)
+Jyy_r = 0.88         # [kg*m^2] Rear wheel spin inertia
+
+# --- Suspension (Front Telescopic Fork & Rear Swingarm) ---
+k_f = 18500.0        # [N/m] Front fork spring rate (both legs)
+c_f_comp = 1400.0    # [N*s/m] Front compression damping
+c_f_reb = 1900.0     # [N*s/m] Front rebound damping
+s_f0 = 0.038         # [m] Static fork sag preload
+k_r_rot = 16500.0    # [N*m/rad] Effective swingarm angular stiffness
+c_r_comp = 1100.0    # [N*m*s/rad] Swingarm compression damping
+c_r_reb = 1500.0     # [N*m*s/rad] Swingarm rebound damping
+beta_s_pre = 0.055   # [rad] Static swingarm sag preload
+
+# --- Tire Vertical & Combined-Slip Brush Parameters ---
+kt_f = 160000.0      # [N/m] Front tire vertical carcass stiffness
+ct_f = 450.0         # [N*s/m] Front tire vertical damping
+kt_r = 180000.0      # [N/m] Rear tire vertical carcass stiffness
+ct_r = 500.0         # [N*s/m] Rear tire vertical damping
+C_kappa_f = 28000.0  # [N] Front longitudinal slip stiffness
+C_alpha_f = 24000.0  # [N/rad] Front cornering stiffness
+C_gamma_f = 2100.0   # [N/rad] Front camber thrust stiffness
+C_kappa_r = 36000.0  # [N] Rear longitudinal slip stiffness
+C_alpha_r = 31000.0  # [N/rad] Rear cornering stiffness
+C_gamma_r = 2700.0   # [N/rad] Rear camber thrust stiffness
+ac_f = 0.055         # [m] Front half-contact patch length
+ac_r = 0.068         # [m] Rear half-contact patch length
+sigma_f = 0.16       # [m] Front tire relaxation length
+sigma_r = 0.19       # [m] Rear tire relaxation length
+mu0 = 1.15           # [-] Peak tire-road friction coefficient
+k_mu = 2.5e-5        # [1/N] Load sensitivity factor
+
+# --- Steering Damper, Brakes & 6-Speed Sequential Gearbox ---
+c_steer = 4.5            # [N*m*s/rad] Steering damper
+maxBrakeFront = 850.0    # [N*m] Max front brake torque
+maxBrakeRear = 420.0     # [N*m] Max rear brake torque
+maxTorque = 115.0        # [N*m] Peak engine crank torque
+peakTorqueRPM = 8500     # [rpm] RPM at peak torque
+redlineRPM = 13500       # [rpm] Engine rev limiter
+idleRPM = 1300           # [rpm] Idle speed
+upshiftRPM = 11800       # [rpm] Auto-upshift threshold
+downshiftRPM = 5200      # [rpm] Auto-downshift threshold
+engineBrakeTorque = 18.0 # [N*m] Closed-throttle engine braking
+primaryRatio = 1.85      # [-] Crank-to-clutch reduction
+finalDriveRatio = 2.65   # [-] Final drive sprocket ratio
+drivetrainEff = 0.92     # [-] Chain & gearbox efficiency
+shiftCutTime = 0.08      # [s] Quickshifter ignition cut duration

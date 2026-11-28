@@ -1,0 +1,38 @@
+# Gain-Scheduled 6-State LQR + Pure Pursuit + Trail-Braking Rider (ISO 8855)
+lookaheadMin = 4.5
+lookaheadGain = 0.45
+vMinSchedule = 2.0
+vMaxSchedule = 55.0
+vStep = 1.5
+maxSteerTorque = 65.0
+
+# Longitudinal Speed & Trail-Braking Friction-Ellipse Parameters
+kpSpeed = 2.4
+kiSpeed = 0.45
+brakeBiasUpright = 0.72
+brakeBiasLeanShift = 0.25
+maxLeanRefDeg = 42.0
+gripMargin = 0.90
+aeroCdA = 0.32
+
+[LQR_WEIGHTS]
+q_phi = 180.0
+q_delta = 15.0
+q_dphi = 12.0
+q_ddelta = 2.5
+q_psie = 45.0
+q_ela = 22.0
+r_steer = 0.15
+
+[SPEED_PROFILE]
+# station [m], goal_speed [m/s], offset [m] (+Y is left)
+0.0,   14.0,  0.0
+60.0,  22.0,  0.0
+110.0, 22.0,  3.5
+155.0, 22.0,  3.5
+190.0, 15.0,  0.0
+260.0, 15.0,  0.0
+330.0, 24.0,  0.0
+450.0, 16.0, -2.5
+560.0, 20.0,  0.0
+685.0, 15.0,  0.0
