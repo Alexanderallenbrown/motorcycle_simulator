@@ -1,29 +1,22 @@
 /**
  * MotorcycleRiderLQR.js
- * Gain-Scheduled 6-State LQR + Pure Pursuit Path-Tracking Rider Controller
- * Compatible with Motorcycle11DOF and ME377_Simulator INI .txt format
+ * Gain-Scheduled 6-State LQR + Pure Pursuit + Trail-Braking Rider Controller
+ * Compatible with Motorcycle11DOF, LongitudinalRiderController, and ME377_Simulator INI .txt format
  */
-
- import { LongitudinalRiderController } from './LongitudinalRiderController.js';
-// Inside constructor: this.longitudinal = new LongitudinalRiderController(bikeModel, this.params);
-// Inside loadFromText(): Object.assign(this.longitudinal.p, this.params);
-// Inside update():
-//   const longCmd = this.longitudinal.update(dt, state, goalSpeed);
-//   return { tauSteer, tauLean: 0.0, throttle: longCmd.throttle, brakeF: longCmd.brakeF, brakeR: longCmd.brakeR,
-//            debug: { station, goalSpeed, psi_e, e_la, L_la, targetX, targetY, K: Array.from(K) } };
+import { LongitudinalRiderController } from './LongitudinalRiderController.js';
 
 export class MotorcycleRiderLQR {
   constructor(bikeModel, riderTxt = null) {
     this.bike = bikeModel;
 
-    // Default rider & LQR synthesis parameters (overridable via INI .txt)
+    // Default rider, LQR synthesis, and longitudinal/trail-braking parameters (overridable via INI .txt)
     this.params = {
-      lookaheadMin: 4.5,      // [m] Minimum pure pursuit lookahead distance
-      lookaheadGain: 0.45,    // [s] Speed-proportional lookahead gain
-      vMinSchedule: 2.0,      // [m/s] Minimum speed bin for LQR schedule
-      vMaxSchedule: 55.0,     // [m/s] Maximum speed bin for LQR schedule
-      vStep: 1.5,             // [m/s] Quantization step for LQR gain table
-      maxSteerTorque: 65.0,   // [N*m] Rider handlebar torque saturation
+      lookaheadMin: 4.5,       // [m] Minimum pure pursuit lookahead distance
+      lookaheadGain: 0.45,     // [s] Speed-proportional lookahead gain
+      vMinSchedule: 2.0,       // [m/s] Minimum speed bin for LQR schedule
+      vMaxSchedule: 55.0,      // [m/s] Maximum speed bin for LQR schedule
+      vStep: 1.5,              // [m/s] Quantization step for LQR gain table
+      maxSteerTorque: 65.0,    // [N*m] Rider handlebar torque saturation
 
       // LQR State Weights Q = diag(q_phi, q_delta, q_dphi, q_ddelta, q_psie, q_ela)
       q_phi: 180.0,
@@ -36,9 +29,16 @@ export class MotorcycleRiderLQR {
       // LQR Control Effort Weight R (steer torque penalty)
       r_steer: 0.15,
 
-      // Longitudinal PI placeholders (ready for throttle/brake integration)
-      kpSpeed: 0.18,
-      kiSpeed: 0.04
+      // Longitudinal PI & Trail-Braking Friction-Ellipse Parameters
+      kpSpeed: 2.4,
+      kiSpeed: 0.45,
+      brakeBiasUpright: 0.72,
+      brakeBiasLeanShift: 0.25,
+      maxLeanRefDeg: 42.0,
+      gripMargin: 0.90,
+      aeroCdA: 0.32,
+      airDensity: 1.225,
+      rollingRes: 0.015
     };
 
     // Default speed/offset profile matching ME377_Simulator [SPEED_PROFILE]
@@ -47,7 +47,7 @@ export class MotorcycleRiderLQR {
     ];
 
     this.gainSchedule = []; // Array of { v, K: Float64Array(6), L_la }
-    this.speedIntegral = 0.0;
+    this.longitudinal = new LongitudinalRiderController(this.bike, this.params);
     this.lastStation = 0.0;
 
     if (riderTxt) {
@@ -58,8 +58,18 @@ export class MotorcycleRiderLQR {
   }
 
   /**
+   * Reset internal controller states (e.g., longitudinal integrator & station tracker)
+   */
+  reset() {
+    this.lastStation = 0.0;
+    if (this.longitudinal) {
+      this.longitudinal.reset();
+    }
+  }
+
+  /**
    * Parse ME377_Simulator INI-style driver/rider .txt file
-   * Supports scalar key = value pairs and [SPEED_PROFILE] section
+   * Supports scalar key = value pairs, [LQR_WEIGHTS], and [SPEED_PROFILE] sections
    */
   loadFromText(txt) {
     const lines = txt.split(/\r?\n/);
@@ -101,7 +111,10 @@ export class MotorcycleRiderLQR {
       this.speedProfile = parsedProfile;
     }
 
-    // Re-synthesize LQR gain schedule whenever parameters update
+    // Sync updated parameters to longitudinal controller and re-synthesize LQR gain schedule
+    if (this.longitudinal) {
+      Object.assign(this.longitudinal.p, this.params);
+    }
     this.synthesizeGainSchedule();
   }
 
@@ -122,7 +135,7 @@ export class MotorcycleRiderLQR {
     const x_steer_ground = bp.x_h + z_h_ground * Math.tan(bp.lambda);
     const x_f_contact = bp.x_h + (bp.L_f0 - bp.s_f0) * sinLam + bp.d_f * cosLam;
 
-    const b = Math.max(0.8, x_f_contact - x_r);         // Wheelbase [m]
+    const b = Math.max(0.8, x_f_contact - x_r);            // Wheelbase [m]
     const c = Math.max(0.02, x_steer_ground - x_f_contact); // Ground trail [m]
 
     // Rear frame + rider lumped parameters relative to rear contact patch
@@ -205,10 +218,8 @@ export class MotorcycleRiderLQR {
 
     // 6x6 A matrix (row-major flat Float64Array)
     const A = new Float64Array(36);
-    // d(phi)/dt = d_phi
-    A[0 * 6 + 2] = 1.0;
-    // d(delta)/dt = d_delta
-    A[1 * 6 + 3] = 1.0;
+    A[0 * 6 + 2] = 1.0; // d(phi)/dt = d_phi
+    A[1 * 6 + 3] = 1.0; // d(delta)/dt = d_delta
 
     // d(d_phi)/dt = -M_inv * K * [phi, delta] - M_inv * D * [d_phi, d_delta]
     A[2 * 6 + 0] = -(inv00 * K11 + inv01 * K21);
@@ -246,29 +257,23 @@ export class MotorcycleRiderLQR {
   /**
    * Solve Continuous-Time Algebraic Riccati Equation (CARE):
    * A^T P + P A - P B R^-1 B^T P + Q = 0
-   * Uses Hamiltonian Matrix Sign Function Iteration (fast & unconditionally convergent for stabilizable pairs)
+   * Uses Hamiltonian Matrix Sign Function Iteration
    */
   _solveCARE(A, B, Q_diag, R_val) {
     const n = 6;
     const N = 12; // 2n x 2n Hamiltonian matrix H
     const H = new Float64Array(N * N);
 
-    // Construct Hamiltonian H = [[A, -B R^-1 B^T], [-Q, -A^T]]
     const invR = 1.0 / R_val;
     for (let i = 0; i < n; i++) {
       for (let j = 0; j < n; j++) {
-        // Top-left: A
         H[i * N + j] = A[i * n + j];
-        // Top-right: -B * R^-1 * B^T
         H[i * N + (j + n)] = -B[i] * invR * B[j];
-        // Bottom-left: -Q
         H[(i + n) * N + j] = i === j ? -Q_diag[i] : 0.0;
-        // Bottom-right: -A^T
         H[(i + n) * N + (j + n)] = -A[j * n + i];
       }
     }
 
-    // Matrix Sign Iteration: Z_{k+1} = 0.5 * (Z_k + Z_k^-1)
     let Z = new Float64Array(H);
     for (let iter = 0; iter < 35; iter++) {
       const Zinv = this._invertMatrix(Z, N);
@@ -282,8 +287,6 @@ export class MotorcycleRiderLQR {
       if (diff < 1e-10) break;
     }
 
-    // Extract P from stable invariant subspace: [W11; W21] where W = Z - I
-    // Solve W11 * P = W21 -> P = W11^-1 * W21 (Wait: (Z + I) * [I; P] = 0 => U12 * P = -U11)
     const U11 = new Float64Array(n * n);
     const U12 = new Float64Array(n * n);
     for (let i = 0; i < n; i++) {
@@ -293,7 +296,6 @@ export class MotorcycleRiderLQR {
       }
     }
 
-    // Solve least-squares / normal system for P: (U12^T U12) P = -U12^T U11
     const LHS = new Float64Array(n * n);
     const RHS = new Float64Array(n * n);
     for (let i = 0; i < n; i++) {
@@ -320,7 +322,6 @@ export class MotorcycleRiderLQR {
       }
     }
 
-    // Optimal LQR Gain K = R^-1 * B^T * P (1x6 row vector)
     const K = new Float64Array(n);
     for (let j = 0; j < n; j++) {
       let sum = 0.0;
@@ -331,9 +332,6 @@ export class MotorcycleRiderLQR {
     return K;
   }
 
-  /**
-   * Gauss-Jordan matrix inversion for small dense matrices (N x N)
-   */
   _invertMatrix(M, N) {
     const A = new Float64Array(M);
     const I = new Float64Array(N * N);
@@ -377,6 +375,9 @@ export class MotorcycleRiderLQR {
    * Pre-compute quantized LQR gain table across [vMinSchedule, vMaxSchedule]
    */
   synthesizeGainSchedule() {
+    if (this.longitudinal && this.bike) {
+      this.longitudinal.bike = this.bike;
+    }
     const wp = this._extractWhippleParams();
     const { vMinSchedule, vMaxSchedule, vStep, q_phi, q_delta, q_dphi, q_ddelta, q_psie, q_ela, r_steer } = this.params;
     const Q_diag = [q_phi, q_delta, q_dphi, q_ddelta, q_psie, q_ela];
@@ -412,11 +413,12 @@ export class MotorcycleRiderLQR {
   }
 
   /**
-   * Query road centerline (ISO 8855: [{station, X, Y, Z}, ...]) at station s
+   * Query 3D road centerline (ISO 8855: [{station, X, Y, Z}, ...]) at station s
+   * Returns { X, Y, Z, heading, curvature, grade }
    */
   _sampleRoadAtStation(roadPoints, targetS) {
     if (!roadPoints || roadPoints.length < 2) {
-      return { X: targetS, Y: 0, heading: 0, curvature: 0 };
+      return { X: targetS, Y: 0, Z: 0, heading: 0, curvature: 0, grade: 0 };
     }
     const maxS = roadPoints[roadPoints.length - 1].station;
     const s = Math.max(0, Math.min(maxS, targetS));
@@ -431,7 +433,12 @@ export class MotorcycleRiderLQR {
 
     const X = p0.X + t * (p1.X - p0.X);
     const Y = p0.Y + t * (p1.Y - p0.Y);
+    const Z = (p0.Z ?? 0) + t * ((p1.Z ?? 0) - (p0.Z ?? 0));
     const heading = Math.atan2(p1.Y - p0.Y, p1.X - p0.X);
+
+    const horizDist = Math.max(1e-4, Math.hypot(p1.X - p0.X, p1.Y - p0.Y));
+    const dz = (p1.Z ?? 0) - (p0.Z ?? 0);
+    const grade = Math.atan2(dz, horizDist);
 
     // Estimate local path curvature from adjacent segments
     let curvature = 0.0;
@@ -444,7 +451,7 @@ export class MotorcycleRiderLQR {
       curvature = dHeading / ds;
     }
 
-    return { X, Y, heading, curvature };
+    return { X, Y, Z, heading, curvature, grade };
   }
 
   /**
@@ -495,7 +502,7 @@ export class MotorcycleRiderLQR {
   }
 
   /**
-   * Compute rider control inputs at 50 Hz (or 500 Hz)
+   * Compute rider control inputs at 100 Hz (or 500 Hz)
    * Returns { tauSteer, tauLean, throttle, brakeF, brakeR, debug }
    */
   update(dt, state, roadPoints) {
@@ -535,21 +542,27 @@ export class MotorcycleRiderLQR {
     }
     tauSteer = Math.max(-this.params.maxSteerTorque, Math.min(this.params.maxSteerTorque, tauSteer));
 
-    // 4. Placeholder Longitudinal Speed Controller (ready for throttle/brake expansion)
-    const speedErr = goalSpeed - v;
-    this.speedIntegral = Math.max(-10.0, Math.min(10.0, this.speedIntegral + speedErr * dt));
-    const accelCmd = this.params.kpSpeed * speedErr + this.params.kiSpeed * this.speedIntegral;
-
-    const throttle = accelCmd > 0 ? Math.min(1.0, accelCmd) : 0.0;
-    const brakeTotal = accelCmd < 0 ? Math.min(1.0, -accelCmd) : 0.0;
+    // 4. Longitudinal Speed PI + Road Grade Feedforward + Trail-Braking Friction-Ellipse Limiter
+    const longCmd = this.longitudinal.update(dt, state, goalSpeed, here.grade);
 
     return {
       tauSteer,
       tauLean: 0.0,
-      throttle,
-      brakeF: brakeTotal * 0.70,
-      brakeR: brakeTotal * 0.30,
-      debug: { station, goalSpeed, psi_e, e_la, L_la, K: Array.from(K) }
+      throttle: longCmd.throttle,
+      brakeF: longCmd.brakeF,
+      brakeR: longCmd.brakeR,
+      debug: {
+        station,
+        goalSpeed,
+        roadGradeDeg: here.grade * 57.2958,
+        psi_e,
+        e_la,
+        L_la,
+        targetX,
+        targetY,
+        K: Array.from(K),
+        longitudinal: longCmd.debug
+      }
     };
   }
 }

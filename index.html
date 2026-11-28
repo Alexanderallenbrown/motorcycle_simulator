@@ -219,4 +219,714 @@
     <button data-speed="5">5.0x</button>
   </div>
 
-  <div style="font-size: 11px; color: var(--muted); margin: 4
+  <div style="font-size: 11px; color: var(--muted); margin: 4px 0;">Camera View</div>
+  <div class="btn-row" id="cam-btns">
+    <button data-cam="chase" class="active">Chase</button>
+    <button data-cam="rider">Rider POV</button>
+    <button data-cam="top">Top-Down</button>
+    <button data-cam="orbit">Free Orbit</button>
+  </div>
+
+  <h2>
+    <span>1. Motorcycle Plant (.txt)</span>
+    <a class="doc-badge" href="motorcycle_model_11dof.html#coords" target="_blank">Model Math &rarr;</a>
+  </h2>
+  <div class="btn-row">
+    <label class="file-btn">Upload Bike .txt<input type="file" id="file-bike" accept=".txt" /></label>
+    <button id="dl-bike">Sample Bike .txt</button>
+    <button id="btn-eig">Export Eigenvalues</button>
+  </div>
+  <div class="status-pill" id="bike-status">Loading default_motorcycle.txt...</div>
+
+  <h2>
+    <span>2. Road Centerline (.txt)</span>
+    <a class="doc-badge" href="motorcycle_rider_lqr.html#augmentation" target="_blank">ISO Path &rarr;</a>
+  </h2>
+  <div class="btn-row">
+    <label class="file-btn">Upload Road .txt<input type="file" id="file-road" accept=".txt" /></label>
+    <button id="dl-road">Sample Road .txt</button>
+  </div>
+  <div class="status-pill" id="road-status">Loading default_road.txt...</div>
+
+  <h2>
+    <span>3. LQR Rider &amp; Speed (.txt)</span>
+    <a class="doc-badge" href="motorcycle_rider_lqr.html#lqr" target="_blank">LQR Solver &rarr;</a>
+  </h2>
+  <div class="btn-row">
+    <label class="file-btn">Upload Rider .txt<input type="file" id="file-rider" accept=".txt" /></label>
+    <button id="dl-rider">Sample Rider .txt</button>
+  </div>
+  <div class="status-pill" id="rider-status">Loading default_rider_lqr.txt...</div>
+
+  <h2>Viewport Aids</h2>
+  <label class="checkbox-row"><input type="checkbox" id="chk-lookahead" checked /> Show Pure Pursuit Target</label>
+  <label class="checkbox-row"><input type="checkbox" id="chk-forces" checked /> Show Tire Force Vectors</label>
+  <label class="checkbox-row"><input type="checkbox" id="chk-loop" checked /> Loop Track Continuously</label>
+</div>
+
+<!-- RIGHT LIVE TELEMETRY PANEL -->
+<div id="top-right" class="panel">
+  <h2>Live Motorcycle Telemetry</h2>
+  <div class="telemetry-grid">
+    <div class="tel-item">
+      <span class="tel-label">Time / Station</span>
+      <span class="tel-val" id="tel-time">0.00s | 0.0m</span>
+    </div>
+    <div class="tel-item">
+      <span class="tel-label">Speed / Goal</span>
+      <span class="tel-val" id="tel-speed">0.0 / 0.0 m/s</span>
+    </div>
+    <div class="tel-item">
+      <span class="tel-label">Gear / Engine</span>
+      <span class="tel-val" id="tel-gear">G1 @ 1300 rpm</span>
+    </div>
+    <div class="tel-item">
+      <span class="tel-label">Roll (&phi;) / Pitch (&theta;)</span>
+      <span class="tel-val" id="tel-att">0.0&deg; / 0.0&deg;</span>
+    </div>
+    <div class="tel-item">
+      <span class="tel-label">Steer (&delta;) / Lookahead Err</span>
+      <span class="tel-val" id="tel-steer">0.0&deg; | 0.00m</span>
+    </div>
+    <div class="tel-item">
+      <span class="tel-label">Fork / Swingarm</span>
+      <span class="tel-val" id="tel-susp">0.0mm | 0.0&deg;</span>
+    </div>
+    <div class="tel-item">
+      <span class="tel-label">Front Grip (% &mu;Fz)</span>
+      <span class="tel-val" id="tel-gripf">0%</span>
+    </div>
+    <div class="tel-item">
+      <span class="tel-label">Rear Grip (% &mu;Fz)</span>
+      <span class="tel-val" id="tel-gripr">0%</span>
+    </div>
+  </div>
+
+  <div style="margin-top: 8px;">
+    <div style="display:flex; justify-content:space-between; font-size:11px;">
+      <span>Throttle</span><span id="lbl-th">0%</span>
+    </div>
+    <div class="bar-wrap"><div id="bar-th" class="bar-fill" style="background: var(--good);"></div></div>
+
+    <div style="display:flex; justify-content:space-between; font-size:11px; margin-top:5px;">
+      <span>Front Brake (Trail-Limited)</span><span id="lbl-bf">0%</span>
+    </div>
+    <div class="bar-wrap"><div id="bar-bf" class="bar-fill" style="background: var(--danger);"></div></div>
+
+    <div style="display:flex; justify-content:space-between; font-size:11px; margin-top:5px;">
+      <span>Rear Brake (Trail-Limited)</span><span id="lbl-br">0%</span>
+    </div>
+    <div class="bar-wrap"><div id="bar-br" class="bar-fill" style="background: var(--warn);"></div></div>
+  </div>
+</div>
+
+<!-- BOTTOM STATUS STRIP -->
+<div id="bottom-bar" class="panel">
+  <span>Physics: <strong>500 Hz</strong> (RK4 11x11)</span>
+  <span>Rider LQR: <strong>100 Hz</strong></span>
+  <span>Coords: <strong>ISO 8855 (+X Fwd, +Y Left, +Z Up)</strong></span>
+</div>
+
+<script type="module">
+  import * as THREE from 'three';
+  import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+  import { Motorcycle11DOF } from './js/Motorcycle11DOF.js';
+  import { MotorcycleRiderLQR } from './js/MotorcycleRiderLQR.js';
+  import { VehicleBenchmark } from './js/VehicleBenchmark.js';
+
+  // =========================================================================
+  // 1. FALLBACK INI STRINGS (Used only if external .txt fetch fails, e.g. file://)
+  // =========================================================================
+  const FALLBACK_BIKE_TXT = `# ISO 8855 11-DOF Motorcycle Parameters
+m_b = 225.0
+Ixx_b = 24.0
+Iyy_b = 58.0
+Izz_b = 52.0
+Ixz_b = 3.5
+x_cg_b = 0.48
+z_cg_b = 0.42
+m_f = 22.0
+Ixx_f = 1.20
+Izz_f = 0.85
+x_h = 0.92
+z_h = 0.62
+lambda = 0.4189
+L_f0 = 0.72
+d_f = 0.032
+m_r = 28.0
+L_s = 0.56
+beta_s0 = 0.16
+R0_f = 0.245
+rc_f = 0.060
+Jyy_f = 0.62
+R0_r = 0.230
+rc_r = 0.085
+Jyy_r = 0.88
+k_f = 18500.0
+c_f_comp = 1400.0
+c_f_reb = 1900.0
+k_r_rot = 16500.0
+c_r_comp = 1100.0
+c_r_reb = 1500.0
+C_kappa_f = 28000.0
+C_alpha_f = 24000.0
+C_gamma_f = 2100.0
+C_kappa_r = 36000.0
+C_alpha_r = 31000.0
+C_gamma_r = 2700.0
+mu0 = 1.15
+k_mu = 2.5e-5
+aeroCdA = 0.32
+aeroClA = -0.04
+maxTorque = 115.0
+peakTorqueRPM = 8500
+redlineRPM = 13500
+upshiftRPM = 11800
+downshiftRPM = 5200
+maxBrakeFront = 850.0
+maxBrakeRear = 420.0
+`;
+
+  const FALLBACK_RIDER_TXT = `# Gain-Scheduled 6-State LQR + Pure Pursuit Rider Parameters (ISO 8855)
+lookaheadMin = 4.5
+lookaheadGain = 0.45
+vMinSchedule = 2.0
+vMaxSchedule = 55.0
+vStep = 1.5
+maxSteerTorque = 65.0
+kpSpeed = 2.4
+kiSpeed = 0.45
+brakeBiasUpright = 0.72
+brakeBiasLeanShift = 0.25
+maxLeanRefDeg = 42.0
+gripMargin = 0.90
+
+[LQR_WEIGHTS]
+q_phi = 180.0
+q_delta = 15.0
+q_dphi = 12.0
+q_ddelta = 2.5
+q_psie = 45.0
+q_ela = 22.0
+r_steer = 0.15
+
+[SPEED_PROFILE]
+# station [m], goal_speed [m/s], offset [m] (+Y is left)
+0.0,   14.0,  0.0
+60.0,  22.0,  0.0
+110.0, 22.0,  3.5
+155.0, 22.0,  3.5
+190.0, 15.0,  0.0
+260.0, 15.0,  0.0
+330.0, 24.0,  0.0
+450.0, 16.0, -2.5
+560.0, 20.0,  0.0
+685.0, 15.0,  0.0
+`;
+
+  function buildFallbackRoad() {
+    const pts = [];
+    let X = 0, Y = 0, heading = 0;
+    const ds = 5.0;
+    for (let s = 0; s <= 685; s += ds) {
+      pts.push({ station: s, X, Y, Z: 0 });
+      let curvature = 0;
+      if (s >= 210 && s < 310) curvature = 0.015;
+      else if (s >= 400 && s < 520) curvature = -0.012;
+      heading += curvature * ds;
+      X += Math.cos(heading) * ds;
+      Y += Math.sin(heading) * ds;
+    }
+    return pts;
+  }
+
+  async function loadTextOrFallback(url, fallbackText) {
+    try {
+      const resp = await fetch(url, { cache: 'no-store' });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const text = await resp.text();
+      return { text, fromFile: true };
+    } catch {
+      return { text: fallbackText, fromFile: false };
+    }
+  }
+
+  function parseKeyValueTxt(txt) {
+    const out = {};
+    for (const raw of txt.split(/\r?\n/)) {
+      const line = raw.split('#')[0].trim();
+      if (!line || line.startsWith('[')) continue;
+      const idx = line.indexOf('=');
+      if (idx > 0) {
+        const k = line.slice(0, idx).trim();
+        const v = parseFloat(line.slice(idx + 1).trim());
+        if (!Number.isNaN(v)) out[k] = v;
+      }
+    }
+    return out;
+  }
+
+  function parseRoadTxt(txt) {
+    const pts = [];
+    for (const raw of txt.split(/\r?\n/)) {
+      const line = raw.split('#')[0].trim();
+      if (!line) continue;
+      const parts = line.split(/[\s,]+/).map(Number);
+      if (parts.length >= 3 && !parts.some(Number.isNaN)) {
+        pts.push({ station: parts[0], X: parts[1], Y: parts[2], Z: parts[3] ?? 0 });
+      }
+    }
+    return pts.length >= 2 ? pts : buildFallbackRoad();
+  }
+
+  // Helper to sample 3D road Z & pitch for visual markers
+  function queryRoadVisualZ(pts, X, Y) {
+    if (!pts || pts.length < 2) return 0.0;
+    let bestDistSq = Infinity;
+    let bestZ = 0.0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[i], p1 = pts[i + 1];
+      const dx = p1.X - p0.X, dy = p1.Y - p0.Y;
+      const lenSq = Math.max(1e-6, dx * dx + dy * dy);
+      const t = Math.max(0.0, Math.min(1.0, ((X - p0.X) * dx + (Y - p0.Y) * dy) / lenSq));
+      const dSq = (X - (p0.X + t * dx)) ** 2 + (Y - (p0.Y + t * dy)) ** 2;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        bestZ = p0.Z + t * (p1.Z - p0.Z);
+      }
+    }
+    return bestZ;
+  }
+
+  // =========================================================================
+  // 2. THREE.JS SCENE SETUP (Mapped from ISO 8855 to Three.js Y-Up)
+  // ISO (+X fwd, +Y left, +Z up) -> Three.js (x = X, y = Z, z = -Y)
+  // =========================================================================
+  const container = document.getElementById('canvas-container');
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0f172a);
+  scene.fog = new THREE.FogExp2(0x0f172a, 0.0025);
+
+  const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 1000);
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  container.appendChild(renderer.domElement);
+
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+
+  scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+  const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
+  dirLight.position.set(40, 80, 30);
+  dirLight.castShadow = true;
+  scene.add(dirLight);
+
+  const grid = new THREE.GridHelper(1200, 120, 0x334155, 0x1e293b);
+  scene.add(grid);
+
+  let roadPoints = buildFallbackRoad();
+  let roadGroup = new THREE.Group();
+  scene.add(roadGroup);
+
+  function rebuildRoadMesh() {
+    scene.remove(roadGroup);
+    roadGroup = new THREE.Group();
+
+    const linePts = roadPoints.map(p => new THREE.Vector3(p.X, p.Z + 0.03, -p.Y));
+    const centerGeo = new THREE.BufferGeometry().setFromPoints(linePts);
+    const centerMat = new THREE.LineBasicMaterial({ color: 0x38bdf8 });
+    roadGroup.add(new THREE.Line(centerGeo, centerMat));
+
+    const ribbonVerts = [];
+    const halfWidth = 4.2;
+    for (let i = 0; i < roadPoints.length; i++) {
+      const p = roadPoints[i];
+      const pNext = roadPoints[Math.min(i + 1, roadPoints.length - 1)];
+      const pPrev = roadPoints[Math.max(i - 1, 0)];
+      const dx = pNext.X - pPrev.X;
+      const dy = pNext.Y - pPrev.Y;
+      const len = Math.max(1e-4, Math.hypot(dx, dy));
+      const nx = -dy / len;
+      const ny = dx / len;
+      ribbonVerts.push(p.X + nx * halfWidth, p.Z + 0.01, -(p.Y + ny * halfWidth));
+      ribbonVerts.push(p.X - nx * halfWidth, p.Z + 0.01, -(p.Y - ny * halfWidth));
+    }
+    const indices = [];
+    for (let i = 0; i < roadPoints.length - 1; i++) {
+      const a = i * 2, b = i * 2 + 1, c = (i + 1) * 2, d = (i + 1) * 2 + 1;
+      indices.push(a, b, c, b, d, c);
+    }
+    const roadGeo = new THREE.BufferGeometry();
+    roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(ribbonVerts, 3));
+    roadGeo.setIndex(indices);
+    roadGeo.computeVertexNormals();
+    const roadMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+    roadGroup.add(new THREE.Mesh(roadGeo, roadMat));
+
+    scene.add(roadGroup);
+  }
+
+  // Articulated 3D Motorcycle Hierarchy
+  const bikeRoot = new THREE.Group();
+  scene.add(bikeRoot);
+
+  const chassisMat = new THREE.MeshStandardMaterial({ color: 0xef4444, metalness: 0.4, roughness: 0.35 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 });
+
+  const frameMesh = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.32, 0.28), chassisMat);
+  frameMesh.position.set(0.45, 0.32, 0);
+  bikeRoot.add(frameMesh);
+
+  const riderMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.55, 8, 12), darkMat);
+  riderMesh.position.set(0.32, 0.72, 0);
+  riderMesh.rotation.z = -0.35;
+  bikeRoot.add(riderMesh);
+
+  const swingarmPivot = new THREE.Group();
+  bikeRoot.add(swingarmPivot);
+
+  const swingarmBar = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.08, 0.18), darkMat);
+  swingarmBar.position.set(-0.28, -0.04, 0);
+  swingarmPivot.add(swingarmBar);
+
+  const rearWheelMesh = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.08, 14, 28), tireMat);
+  rearWheelMesh.position.set(-0.56, -0.09, 0);
+  swingarmPivot.add(rearWheelMesh);
+
+  const steerHeadGroup = new THREE.Group();
+  steerHeadGroup.position.set(0.92, 0.62, 0);
+  bikeRoot.add(steerHeadGroup);
+
+  const forkGroup = new THREE.Group();
+  steerHeadGroup.add(forkGroup);
+
+  const upperFork = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.45, 12), darkMat);
+  upperFork.position.set(0.12, -0.22, 0);
+  upperFork.rotation.z = 0.42;
+  forkGroup.add(upperFork);
+
+  const handlebar = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.68, 10), chassisMat);
+  handlebar.rotation.x = Math.PI / 2;
+  forkGroup.add(handlebar);
+
+  const frontWheelMesh = new THREE.Mesh(new THREE.TorusGeometry(0.245, 0.06, 14, 28), tireMat);
+  frontWheelMesh.position.set(0.31, -0.62, 0);
+  forkGroup.add(frontWheelMesh);
+
+  const targetMarker = new THREE.Mesh(
+    new THREE.SphereGeometry(0.22, 16, 16),
+    new THREE.MeshBasicMaterial({ color: 0x34d399 })
+  );
+  scene.add(targetMarker);
+
+  const arrowFront = new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(), 1, 0x38bdf8);
+  const arrowRear = new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(), 1, 0xfbbf24);
+  scene.add(arrowFront, arrowRear);
+
+  // =========================================================================
+  // 3. ASYNC INITIALIZATION FROM REPO .TXT FILES + SIMULATION LOOP
+  // =========================================================================
+  let activeBikeTxt = FALLBACK_BIKE_TXT;
+  let activeRoadTxt = '';
+  let activeRiderTxt = FALLBACK_RIDER_TXT;
+
+  let bike = null;
+  let rider = null;
+  let running = false;
+  let simTime = 0.0;
+  let renderSpeed = 1.0;
+  let cameraMode = 'chase';
+  let csvRows = [];
+  let lastCsvLogTime = -1;
+  let lastRiderCmd = { tauSteer: 0, tauLean: 0, throttle: 0, brakeF: 0, brakeR: 0, debug: {} };
+
+  function resetSimulation() {
+    if (!bike || !rider) return;
+    simTime = 0.0;
+    csvRows = [];
+    lastCsvLogTime = -1;
+    bike.reset(14.0);
+    if (rider.reset) rider.reset();
+    else rider.speedIntegral = 0;
+
+    // 0.35s equilibrium sag & balance settle on initial road surface
+    for (let i = 0; i < 175; i++) {
+      const phi = bike.state[3];
+      const pRate = bike.state[12];
+      bike.step(0.002, { tauSteer: -18 * phi - 3.5 * pRate, throttle: 0.15, brakeF: 0, brakeR: 0 });
+    }
+    bike.state[0] = roadPoints[0]?.X ?? 0;
+    bike.state[1] = roadPoints[0]?.Y ?? 0;
+    bike.state[2] = (roadPoints[0]?.Z ?? 0) + 0.42;
+    bike.state[5] = roadPoints.length >= 2
+      ? Math.atan2(roadPoints[1].Y - roadPoints[0].Y, roadPoints[1].X - roadPoints[0].X)
+      : 0;
+  }
+
+  async function initSimulator() {
+    const fallbackRoadPts = buildFallbackRoad();
+    const fallbackRoadStr = [
+      '# station [m], X [m], Y [m], Z [m]',
+      ...fallbackRoadPts.map(p => `${p.station.toFixed(1)}, ${p.X.toFixed(2)}, ${p.Y.toFixed(2)}, ${p.Z.toFixed(2)}`)
+    ].join('\n');
+
+    const [bikeRes, roadRes, riderRes] = await Promise.all([
+      loadTextOrFallback('./default_motorcycle.txt', FALLBACK_BIKE_TXT),
+      loadTextOrFallback('./default_road.txt', fallbackRoadStr),
+      loadTextOrFallback('./default_rider_lqr.txt', FALLBACK_RIDER_TXT)
+    ]);
+
+    activeBikeTxt = bikeRes.text;
+    activeRoadTxt = roadRes.text;
+    activeRiderTxt = riderRes.text;
+
+    const bikeParams = Object.assign(parseKeyValueTxt(FALLBACK_BIKE_TXT), parseKeyValueTxt(activeBikeTxt));
+    roadPoints = parseRoadTxt(activeRoadTxt);
+    rebuildRoadMesh();
+
+    bike = new Motorcycle11DOF(bikeParams);
+    bike.setRoadPoints(roadPoints);
+
+    rider = new MotorcycleRiderLQR(bike, activeRiderTxt);
+
+    const trackLen = roadPoints[roadPoints.length - 1].station.toFixed(1);
+    document.getElementById('bike-status').textContent = bikeRes.fromFile
+      ? `Loaded: default_motorcycle.txt (${bikeParams.m_b}kg)`
+      : `Loaded: Embedded Default (${bikeParams.m_b}kg)`;
+    document.getElementById('road-status').textContent = roadRes.fromFile
+      ? `Loaded: default_road.txt (${trackLen}m)`
+      : `Loaded: Embedded Default (${trackLen}m)`;
+    document.getElementById('rider-status').textContent = riderRes.fromFile
+      ? `Loaded: default_rider_lqr.txt (${rider.gainSchedule.length} LQR bins)`
+      : `Loaded: Embedded Default (${rider.gainSchedule.length} LQR bins)`;
+
+    resetSimulation();
+    running = true;
+  }
+
+  function updateVisuals(tel, cmd) {
+    const [X, Y, Z, phi, theta, psi, delta, sf, beta_s] = bike.state;
+    const localRoadZ = tel.roadZ ?? queryRoadVisualZ(roadPoints, X, Y);
+
+    // Map ISO 8855 (X fwd, Y left, Z up) -> Three.js (x = X, y = Z, z = -Y)
+    bikeRoot.position.set(X, Z, -Y);
+    bikeRoot.rotation.order = 'YXZ';
+    bikeRoot.rotation.y = psi;
+    bikeRoot.rotation.z = -theta;
+    bikeRoot.rotation.x = phi;
+
+    swingarmPivot.rotation.z = beta_s;
+    forkGroup.rotation.y = delta;
+    frontWheelMesh.position.y = -0.62 + sf;
+
+    const showLA = document.getElementById('chk-lookahead').checked;
+    targetMarker.visible = showLA;
+    if (showLA && cmd.debug?.targetX !== undefined) {
+      const targetRoadZ = queryRoadVisualZ(roadPoints, cmd.debug.targetX, cmd.debug.targetY);
+      targetMarker.position.set(cmd.debug.targetX, targetRoadZ + 0.25, -cmd.debug.targetY);
+    }
+
+    const showForces = document.getElementById('chk-forces').checked;
+    arrowFront.visible = showForces;
+    arrowRear.visible = showForces;
+    if (showForces) {
+      const fVec = new THREE.Vector3(tel.Fx_f || 0, tel.Fz_f || 0, -(tel.Fy_f || 0));
+      const fLen = Math.min(3.0, fVec.length() / 800);
+      if (fLen > 0.05) {
+        const fx = X + Math.cos(psi) * 1.1;
+        const fy = Y + Math.sin(psi) * 1.1;
+        const fz = queryRoadVisualZ(roadPoints, fx, fy);
+        arrowFront.position.set(fx, fz + 0.05, -fy);
+        arrowFront.setDirection(fVec.normalize());
+        arrowFront.setLength(fLen);
+      }
+      const rVec = new THREE.Vector3(tel.Fx_r || 0, tel.Fz_r || 0, -(tel.Fy_r || 0));
+      const rLen = Math.min(3.0, rVec.length() / 800);
+      if (rLen > 0.05) {
+        const rx = X - Math.cos(psi) * 0.4;
+        const ry = Y - Math.sin(psi) * 0.4;
+        arrowRear.position.set(rx, localRoadZ + 0.05, -ry);
+        arrowRear.setDirection(rVec.normalize());
+        arrowRear.setLength(rLen);
+      }
+    }
+
+    if (cameraMode === 'chase') {
+      const camOffset = new THREE.Vector3(-5.2, 2.1, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), psi);
+      camera.position.lerp(new THREE.Vector3(X + camOffset.x, Z + camOffset.y, -Y + camOffset.z), 0.15);
+      controls.target.set(X + Math.cos(psi) * 2.5, Z + 0.5, -(Y + Math.sin(psi) * 2.5));
+    } else if (cameraMode === 'rider') {
+      const eyeOffset = new THREE.Vector3(0.45, 1.18, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), psi);
+      camera.position.set(X + eyeOffset.x, Z + eyeOffset.y, -Y + eyeOffset.z);
+      controls.target.set(X + Math.cos(psi) * 12, Z + 0.8 - Math.sin(theta) * 12, -(Y + Math.sin(psi) * 12));
+    } else if (cameraMode === 'top') {
+      camera.position.set(X, Z + 32, -Y);
+      controls.target.set(X, Z, -Y);
+    }
+    controls.update();
+
+    document.getElementById('tel-time').textContent = `${simTime.toFixed(2)}s | ${(cmd.debug?.station ?? 0).toFixed(1)}m`;
+    document.getElementById('tel-speed').textContent = `${(tel.speed ?? 0).toFixed(1)} / ${(cmd.debug?.goalSpeed ?? 0).toFixed(1)} m/s`;
+    document.getElementById('tel-gear').textContent = `G${tel.gear ?? 1} @ ${tel.rpm ?? 1300} rpm`;
+    document.getElementById('tel-att').textContent = `${(tel.rollDeg ?? 0).toFixed(1)}° / ${(tel.pitchDeg ?? 0).toFixed(1)}°`;
+    document.getElementById('tel-steer').textContent = `${(tel.steerDeg ?? 0).toFixed(1)}° | ${(cmd.debug?.e_la ?? 0).toFixed(2)}m`;
+    document.getElementById('tel-susp').textContent = `${(tel.forkCompMm ?? 0).toFixed(1)}mm | ${(tel.swingarmDeg ?? 0).toFixed(1)}°`;
+    document.getElementById('tel-gripf').textContent = `${Math.round(tel.gripF ?? 0)}%`;
+    document.getElementById('tel-gripr').textContent = `${Math.round(tel.gripR ?? 0)}%`;
+
+    document.getElementById('lbl-th').textContent = `${Math.round(cmd.throttle * 100)}%`;
+    document.getElementById('bar-th').style.width = `${cmd.throttle * 100}%`;
+    document.getElementById('lbl-bf').textContent = `${Math.round(cmd.brakeF * 100)}%`;
+    document.getElementById('bar-bf').style.width = `${cmd.brakeF * 100}%`;
+    document.getElementById('lbl-br').textContent = `${Math.round(cmd.brakeR * 100)}%`;
+    document.getElementById('bar-br').style.width = `${cmd.brakeR * 100}%`;
+    document.getElementById('csv-count').textContent = csvRows.length;
+  }
+
+  let lastFrameTime = performance.now();
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const frameDt = Math.min(0.05, (now - lastFrameTime) / 1000);
+    lastFrameTime = now;
+
+    if (running && bike && rider) {
+      const physicsDt = 0.002;
+      const subSteps = Math.round((frameDt * renderSpeed) / physicsDt);
+
+      for (let s = 0; s < subSteps; s++) {
+        if (s % 5 === 0) {
+          lastRiderCmd = rider.update(0.01, bike.state, roadPoints);
+        }
+        const tel = bike.step(physicsDt, lastRiderCmd);
+        simTime += physicsDt;
+
+        if (simTime - lastCsvLogTime >= 0.01) {
+          lastCsvLogTime = simTime;
+          csvRows.push([
+            simTime.toFixed(3),
+            (lastRiderCmd.debug?.station ?? 0).toFixed(2),
+            tel.X.toFixed(3), tel.Y.toFixed(3), tel.Z.toFixed(3), (tel.roadZ ?? 0).toFixed(3),
+            tel.rollDeg.toFixed(2), tel.pitchDeg.toFixed(2), tel.yawDeg.toFixed(2),
+            tel.steerDeg.toFixed(2), tel.forkCompMm.toFixed(2), tel.swingarmDeg.toFixed(2),
+            tel.speed.toFixed(2), tel.gear ?? 1, tel.rpm ?? 0,
+            tel.Fz_f.toFixed(1), tel.Fy_f.toFixed(1), tel.Fx_f.toFixed(1),
+            tel.Fz_r.toFixed(1), tel.Fy_r.toFixed(1), tel.Fx_r.toFixed(1),
+            lastRiderCmd.tauSteer.toFixed(2), lastRiderCmd.throttle.toFixed(3),
+            lastRiderCmd.brakeF.toFixed(3), lastRiderCmd.brakeR.toFixed(3)
+          ].join(','));
+        }
+
+        const maxStation = roadPoints[roadPoints.length - 1].station;
+        if (document.getElementById('chk-loop').checked && (lastRiderCmd.debug?.station ?? 0) >= maxStation - 5) {
+          bike.state[0] = roadPoints[0]?.X ?? 0;
+          bike.state[1] = roadPoints[0]?.Y ?? 0;
+          bike.state[2] = (roadPoints[0]?.Z ?? 0) + 0.42;
+          bike.state[5] = roadPoints.length >= 2
+            ? Math.atan2(roadPoints[1].Y - roadPoints[0].Y, roadPoints[1].X - roadPoints[0].X)
+            : 0;
+        }
+      }
+      updateVisuals(bike.telemetry, lastRiderCmd);
+    }
+    renderer.render(scene, camera);
+  }
+
+  // =========================================================================
+  // 4. UI EVENT HANDLERS
+  // =========================================================================
+  document.getElementById('btn-run').onclick = () => { running = true; };
+  document.getElementById('btn-pause').onclick = () => { running = false; };
+  document.getElementById('btn-reset').onclick = resetSimulation;
+
+  document.querySelectorAll('#speed-btns button').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('#speed-btns button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderSpeed = parseFloat(btn.dataset.speed);
+    };
+  });
+
+  document.querySelectorAll('#cam-btns button').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('#cam-btns button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      cameraMode = btn.dataset.cam;
+    };
+  });
+
+  function triggerDownload(filename, content) {
+    const blob = new Blob([content], { type: 'text/plain' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+  }
+
+  document.getElementById('dl-bike').onclick = () => triggerDownload('default_motorcycle.txt', activeBikeTxt);
+  document.getElementById('dl-rider').onclick = () => triggerDownload('default_rider_lqr.txt', activeRiderTxt);
+  document.getElementById('dl-road').onclick = () => triggerDownload('default_road.txt', activeRoadTxt);
+
+  document.getElementById('btn-eig').onclick = () => {
+    if (!bike || !rider) return;
+    const wasRunning = running;
+    running = false;
+    const bench = new VehicleBenchmark(bike, rider);
+    const csv = bench.exportEigenvalueSweepCSV(2.0, 35.0, 1.0);
+    triggerDownload('motorcycle_11dof_eigenvalues.csv', csv);
+    resetSimulation();
+    running = wasRunning;
+  };
+
+  document.getElementById('btn-csv').onclick = () => {
+    const header = 'time_s,station_m,X_m,Y_m,Z_m,roadZ_m,roll_deg,pitch_deg,yaw_deg,steer_deg,fork_mm,swingarm_deg,speed_mps,gear,rpm,Fz_f,Fy_f,Fx_f,Fz_r,Fy_r,Fx_r,tauSteer_Nm,throttle,brakeF,brakeR';
+    triggerDownload('motorcycle_11dof_telemetry.csv', [header, ...csvRows].join('\n'));
+  };
+
+  document.getElementById('file-bike').onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    activeBikeTxt = await file.text();
+    const bikeParams = Object.assign(parseKeyValueTxt(FALLBACK_BIKE_TXT), parseKeyValueTxt(activeBikeTxt));
+    bike = new Motorcycle11DOF(bikeParams);
+    bike.setRoadPoints(roadPoints);
+    rider.bike = bike;
+    rider.synthesizeGainSchedule();
+    document.getElementById('bike-status').textContent = `Loaded: ${file.name} (LQR Re-synthesized)`;
+    resetSimulation();
+  };
+
+  document.getElementById('file-road').onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    activeRoadTxt = await file.text();
+    roadPoints = parseRoadTxt(activeRoadTxt);
+    rebuildRoadMesh();
+    if (bike) bike.setRoadPoints(roadPoints);
+    const len = roadPoints[roadPoints.length - 1].station.toFixed(1);
+    document.getElementById('road-status').textContent = `Loaded: ${file.name} (${len}m)`;
+    resetSimulation();
+  };
+
+  document.getElementById('file-rider').onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    activeRiderTxt = await file.text();
+    rider.loadFromText(activeRiderTxt);
+    document.getElementById('rider-status').textContent = `Loaded: ${file.name} (${rider.gainSchedule.length} LQR bins)`;
+    resetSimulation();
+  };
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // Boot simulator
+  initSimulator();
+  requestAnimationFrame(animate);
+</script>
+</body>
+</html>
