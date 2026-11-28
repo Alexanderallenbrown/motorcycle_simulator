@@ -1,7 +1,10 @@
 /**
  * MotorcycleRiderLQR.js
  * Gain-Scheduled 6-State LQR + Pure Pursuit + Trail-Braking Rider Controller
- * Compatible with Motorcycle11DOF, LongitudinalRiderController, and ME377_Simulator INI .txt format
+ * Coordinate System: ISO 8855 (+X Forward, +Y Left, +Z Up)
+ *   - phi > 0   : Roll RIGHT (about +X)
+ *   - delta > 0 : Steer LEFT (about steer axis)
+ *   - psi > 0   : Yaw LEFT (about +Z)
  */
 import { LongitudinalRiderController } from './LongitudinalRiderController.js';
 
@@ -9,7 +12,6 @@ export class MotorcycleRiderLQR {
   constructor(bikeModel, riderTxt = null) {
     this.bike = bikeModel;
 
-    // Default rider, LQR synthesis, and longitudinal/trail-braking parameters (overridable via INI .txt)
     this.params = {
       lookaheadMin: 4.5,       // [m] Minimum pure pursuit lookahead distance
       lookaheadGain: 0.45,     // [s] Speed-proportional lookahead gain
@@ -41,12 +43,11 @@ export class MotorcycleRiderLQR {
       rollingRes: 0.015
     };
 
-    // Default speed/offset profile matching ME377_Simulator [SPEED_PROFILE]
     this.speedProfile = [
       { station: 0.0, goalSpeed: 15.0, offset: 0.0 }
     ];
 
-    this.gainSchedule = []; // Array of { v, K: Float64Array(6), L_la }
+    this.gainSchedule = [];
     this.longitudinal = new LongitudinalRiderController(this.bike, this.params);
     this.lastStation = 0.0;
 
@@ -57,9 +58,6 @@ export class MotorcycleRiderLQR {
     }
   }
 
-  /**
-   * Reset internal controller states (e.g., longitudinal integrator & station tracker)
-   */
   reset() {
     this.lastStation = 0.0;
     if (this.longitudinal) {
@@ -67,10 +65,6 @@ export class MotorcycleRiderLQR {
     }
   }
 
-  /**
-   * Parse ME377_Simulator INI-style driver/rider .txt file
-   * Supports scalar key = value pairs, [LQR_WEIGHTS], and [SPEED_PROFILE] sections
-   */
   loadFromText(txt) {
     const lines = txt.split(/\r?\n/);
     let section = 'ROOT';
@@ -111,43 +105,35 @@ export class MotorcycleRiderLQR {
       this.speedProfile = parsedProfile;
     }
 
-    // Sync updated parameters to longitudinal controller and re-synthesize LQR gain schedule
     if (this.longitudinal) {
       Object.assign(this.longitudinal.p, this.params);
     }
     this.synthesizeGainSchedule();
   }
 
-  /**
-   * Extract equivalent Whipple geometric & inertial parameters from Motorcycle11DOF
-   */
   _extractWhippleParams() {
     const bp = this.bike.p;
     const sinLam = Math.sin(bp.lambda);
     const cosLam = Math.cos(bp.lambda);
 
-    // Rear contact patch X relative to swingarm pivot (nominal equilibrium)
     const x_r = -bp.L_s * Math.cos(bp.beta_s0);
     const z_pivot = (bp.R0_r + bp.rc_r) + bp.L_s * Math.sin(bp.beta_s0);
 
-    // Front contact patch X and mechanical trail c
     const z_h_ground = z_pivot + bp.z_h;
     const x_steer_ground = bp.x_h + z_h_ground * Math.tan(bp.lambda);
     const x_f_contact = bp.x_h + (bp.L_f0 - bp.s_f0) * sinLam + bp.d_f * cosLam;
 
-    const b = Math.max(0.8, x_f_contact - x_r);            // Wheelbase [m]
-    const c = Math.max(0.02, x_steer_ground - x_f_contact); // Ground trail [m]
+    const b = Math.max(0.8, x_f_contact - x_r);
+    const c = Math.max(0.02, x_steer_ground - x_f_contact);
 
-    // Rear frame + rider lumped parameters relative to rear contact patch
     const mr = bp.m_b + bp.m_r;
     const a = ((bp.m_b * (bp.x_cg_b - x_r)) + (bp.m_r * 0.0)) / mr;
     const hr = ((bp.m_b * (z_pivot + bp.z_cg_b)) + (bp.m_r * (bp.R0_r + bp.rc_r))) / mr;
 
-    // Front frame parameters relative to rear contact patch
     const mf = bp.m_f;
     const xf = x_f_contact - x_r - 0.02;
     const hf = z_pivot + bp.z_h - 0.55 * (bp.L_f0 - bp.s_f0) * cosLam;
-    const u = hf * cosLam - (b + c - xf) * sinLam; // Perpendicular CG offset from steer axis
+    const u = hf * cosLam - (b + c - xf) * sinLam;
 
     return {
       b, c, a, hr, xf, hf, u,
@@ -165,40 +151,42 @@ export class MotorcycleRiderLQR {
   }
 
   /**
-   * Build 6-state linearized Whipple + Pure Pursuit state-space matrices (A, B) at speed v
-   * State: [phi, delta, d_phi, d_delta, psi_e, e_la]
-   * Input: [tau_steer]
+   * Build 6-state linearized Whipple + Pure Pursuit matrices (A, B) in ISO 8855
+   * State: [phi (+right), delta (+left), d_phi, d_delta, psi_e (+left), e_la (+left)]
+   * Input: [tau_steer (+left)]
    */
   _buildLinearSystem(v, wp) {
     const { b, c, a, hr, xf, hf, u, mr, mf, lambda, Rrw, Rfw, Jyy_r, Jyy_f, Ixx_r, Izz_f, c_steer, g } = wp;
     const sinL = Math.sin(lambda);
     const cosL = Math.cos(lambda);
 
-    // 1. Whipple 2x2 Mass Matrix M
+    // 1. Symmetric 2x2 Mass Matrix M (ISO 8855: +phi right, +delta left)
     const M11 = Ixx_r + mr * hr * hr + mf * hf * hf;
     const M12 = mf * hf * u + Izz_f * sinL;
     const M22 = Izz_f + mf * u * u;
     const detM = M11 * M22 - M12 * M12;
 
-    // 2. Whipple Velocity-Proportional Damping/Gyro Matrix (v * C1)
+    // 2. Velocity-Proportional Damping / Gyroscopic Matrix (v * C1)
+    // Off-diagonal signs reflect ISO 8855 (+phi right, +delta left)
     const S_r = Jyy_r / Rrw;
     const S_f = Jyy_f / Rfw;
     const S_t = S_r + S_f;
 
     const C1_11 = 0.0;
-    const C1_12 = (cosL / b) * (mr * a * hr + mf * xf * hf + (mf * hf * c) + S_t * hr + S_f * cosL);
-    const C1_21 = -(cosL / b) * (S_f + S_r * sinL);
+    const C1_12 = -(cosL / b) * (mr * a * hr + mf * xf * hf + mf * hf * c + S_t * hr + S_f * cosL);
+    const C1_21 = (cosL / b) * (S_f + S_r * sinL);
     const C1_22 = (cosL / b) * (mf * u * xf + S_f * sinL) + (c_steer / Math.max(0.5, v));
 
-    // 3. Whipple Stiffness Matrix (g * K0 + v^2 * K2)
-    const nu = (mf * u + mr * a * (c / b) + mf * xf * (c / b));
+    // 3. Gravity & Velocity-Squared Stiffness Matrix (g * K0 + v^2 * K2)
+    // Steer left (delta > 0) turns left -> centrifugal roll right (ddphi > 0), so K2_12 < 0
+    const nu = mf * u + mr * a * (c / b) + mf * xf * (c / b);
     const K0_11 = -(mr * hr + mf * hf);
-    const K0_12 = nu;
-    const K0_21 = nu;
+    const K0_12 = -nu;
+    const K0_21 = -nu;
     const K0_22 = -nu * sinL;
 
     const K2_11 = 0.0;
-    const K2_12 = (cosL / b) * (mr * hr + mf * hf + S_t);
+    const K2_12 = -(cosL / b) * (mr * hr + mf * hf + S_t);
     const K2_21 = 0.0;
     const K2_22 = (cosL / b) * (mf * u + S_f * sinL);
 
@@ -212,41 +200,33 @@ export class MotorcycleRiderLQR {
     const D21 = v * C1_21;
     const D22 = v * C1_22;
 
-    // Invert 2x2 M: M_inv = (1/detM) * [[M22, -M12], [-M12, M11]]
     const inv00 = M22 / detM, inv01 = -M12 / detM;
     const inv10 = -M12 / detM, inv11 = M11 / detM;
 
-    // 6x6 A matrix (row-major flat Float64Array)
     const A = new Float64Array(36);
-    A[0 * 6 + 2] = 1.0; // d(phi)/dt = d_phi
-    A[1 * 6 + 3] = 1.0; // d(delta)/dt = d_delta
+    A[0 * 6 + 2] = 1.0;
+    A[1 * 6 + 3] = 1.0;
 
-    // d(d_phi)/dt = -M_inv * K * [phi, delta] - M_inv * D * [d_phi, d_delta]
     A[2 * 6 + 0] = -(inv00 * K11 + inv01 * K21);
     A[2 * 6 + 1] = -(inv00 * K12 + inv01 * K22);
     A[2 * 6 + 2] = -(inv00 * D11 + inv01 * D21);
     A[2 * 6 + 3] = -(inv00 * D12 + inv01 * D22);
 
-    // d(d_delta)/dt
     A[3 * 6 + 0] = -(inv10 * K11 + inv11 * K21);
     A[3 * 6 + 1] = -(inv10 * K12 + inv11 * K22);
     A[3 * 6 + 2] = -(inv10 * D11 + inv11 * D21);
     A[3 * 6 + 3] = -(inv10 * D12 + inv11 * D22);
 
-    // Augmented Pure Pursuit Kinematics:
-    // d(psi_e)/dt = (v * cosL / b) * delta + (c * cosL / b) * d_delta
     const k_psi_delta = (v * cosL) / b;
     const k_psi_ddelta = (c * cosL) / b;
     A[4 * 6 + 1] = k_psi_delta;
     A[4 * 6 + 3] = k_psi_ddelta;
 
-    // d(e_la)/dt = v * psi_e + L_la * d(psi_e)/dt
     const L_la = this.params.lookaheadMin + this.params.lookaheadGain * v;
     A[5 * 6 + 1] = L_la * k_psi_delta;
     A[5 * 6 + 3] = L_la * k_psi_ddelta;
     A[5 * 6 + 4] = v;
 
-    // 6x1 B matrix (Steer torque input tau_steer)
     const B = new Float64Array(6);
     B[2] = inv01;
     B[3] = inv11;
@@ -254,14 +234,9 @@ export class MotorcycleRiderLQR {
     return { A, B, L_la };
   }
 
-  /**
-   * Solve Continuous-Time Algebraic Riccati Equation (CARE):
-   * A^T P + P A - P B R^-1 B^T P + Q = 0
-   * Uses Hamiltonian Matrix Sign Function Iteration
-   */
   _solveCARE(A, B, Q_diag, R_val) {
     const n = 6;
-    const N = 12; // 2n x 2n Hamiltonian matrix H
+    const N = 12;
     const H = new Float64Array(N * N);
 
     const invR = 1.0 / R_val;
@@ -371,9 +346,6 @@ export class MotorcycleRiderLQR {
     return I;
   }
 
-  /**
-   * Pre-compute quantized LQR gain table across [vMinSchedule, vMaxSchedule]
-   */
   synthesizeGainSchedule() {
     if (this.longitudinal && this.bike) {
       this.longitudinal.bike = this.bike;
@@ -390,9 +362,6 @@ export class MotorcycleRiderLQR {
     }
   }
 
-  /**
-   * Lookup/interpolate LQR gain vector K(v) from quantized schedule
-   */
   _lookupGains(v) {
     const sched = this.gainSchedule;
     if (sched.length === 0) return { K: new Float64Array(6), L_la: this.params.lookaheadMin };
@@ -412,10 +381,6 @@ export class MotorcycleRiderLQR {
     return { K, L_la };
   }
 
-  /**
-   * Query 3D road centerline (ISO 8855: [{station, X, Y, Z}, ...]) at station s
-   * Returns { X, Y, Z, heading, curvature, grade }
-   */
   _sampleRoadAtStation(roadPoints, targetS) {
     if (!roadPoints || roadPoints.length < 2) {
       return { X: targetS, Y: 0, Z: 0, heading: 0, curvature: 0, grade: 0 };
@@ -440,7 +405,6 @@ export class MotorcycleRiderLQR {
     const dz = (p1.Z ?? 0) - (p0.Z ?? 0);
     const grade = Math.atan2(dz, horizDist);
 
-    // Estimate local path curvature from adjacent segments
     let curvature = 0.0;
     if (i < roadPoints.length - 2) {
       const p2 = roadPoints[i + 2];
@@ -454,9 +418,6 @@ export class MotorcycleRiderLQR {
     return { X, Y, Z, heading, curvature, grade };
   }
 
-  /**
-   * Project current bike position (X, Y) onto road centerline to find closest station
-   */
   _findClosestStation(roadPoints, X, Y) {
     if (!roadPoints || roadPoints.length < 2) return X;
     let bestDistSq = Infinity;
@@ -480,9 +441,6 @@ export class MotorcycleRiderLQR {
     return bestStation;
   }
 
-  /**
-   * Lookup goal speed & lateral offset at station s from [SPEED_PROFILE]
-   */
   _sampleSpeedProfile(station) {
     const prof = this.speedProfile;
     if (prof.length === 0) return { goalSpeed: 15.0, offset: 0.0 };
@@ -501,18 +459,12 @@ export class MotorcycleRiderLQR {
     return prof[prof.length - 1];
   }
 
-  /**
-   * Compute rider control inputs at 100 Hz (or 500 Hz)
-   * Returns { tauSteer, tauLean, throttle, brakeF, brakeR, debug }
-   */
   update(dt, state, roadPoints) {
     const [X, Y, , phi, , psi, delta, , , vx, vy, , p_rate, , , d_delta] = state;
     const v = Math.max(1.0, Math.hypot(vx, vy));
 
-    // 1. Gain-scheduled LQR lookup
     const { K, L_la } = this._lookupGains(v);
 
-    // 2. Path tracking geometry (closest station + lookahead point)
     const station = this._findClosestStation(roadPoints, X, Y);
     this.lastStation = station;
     const { goalSpeed, offset } = this._sampleSpeedProfile(station);
@@ -520,21 +472,17 @@ export class MotorcycleRiderLQR {
     const here = this._sampleRoadAtStation(roadPoints, station);
     const lookahead = this._sampleRoadAtStation(roadPoints, station + L_la);
 
-    // Target point shifted left (+Y in ISO 8855) by goal lateral offset
     const targetX = lookahead.X - offset * Math.sin(lookahead.heading);
     const targetY = lookahead.Y + offset * Math.cos(lookahead.heading);
 
-    // Heading error psi_e = psi - psi_path (wrapped to [-pi, pi])
     let psi_e = psi - here.heading;
     while (psi_e > Math.PI) psi_e -= 2 * Math.PI;
     while (psi_e < -Math.PI) psi_e += 2 * Math.PI;
 
-    // Lookahead cross-track error e_la in vehicle horizontal heading frame
     const dx = targetX - X;
     const dy = targetY - Y;
     const e_la = -dx * Math.sin(psi) + dy * Math.cos(psi);
 
-    // 3. LQR State Feedback Law: u = -K * x_aug
     const x_aug = [phi, delta, p_rate, d_delta, psi_e, e_la];
     let tauSteer = 0.0;
     for (let i = 0; i < 6; i++) {
@@ -542,7 +490,6 @@ export class MotorcycleRiderLQR {
     }
     tauSteer = Math.max(-this.params.maxSteerTorque, Math.min(this.params.maxSteerTorque, tauSteer));
 
-    // 4. Longitudinal Speed PI + Road Grade Feedforward + Trail-Braking Friction-Ellipse Limiter
     const longCmd = this.longitudinal.update(dt, state, goalSpeed, here.grade);
 
     return {
