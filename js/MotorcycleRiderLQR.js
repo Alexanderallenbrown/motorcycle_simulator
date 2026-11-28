@@ -21,15 +21,15 @@ export class MotorcycleRiderLQR {
       maxSteerTorque: 65.0,    // [N*m] Rider handlebar torque saturation
 
       // LQR State Weights Q = diag(q_phi, q_delta, q_dphi, q_ddelta, q_psie, q_ela)
-      q_phi: 180.0,
-      q_delta: 15.0,
-      q_dphi: 12.0,
-      q_ddelta: 2.5,
+      q_phi: 45.0,
+      q_delta: 4.0,
+      q_dphi: 5.0,
+      q_ddelta: 0.6,
       q_psie: 45.0,
-      q_ela: 22.0,
+      q_ela: 35.0,
 
       // LQR Control Effort Weight R (steer torque penalty)
-      r_steer: 0.15,
+      r_steer: 0.25,
 
       // Longitudinal PI & Trail-Braking Friction-Ellipse Parameters
       kpSpeed: 2.4,
@@ -105,6 +105,17 @@ export class MotorcycleRiderLQR {
       this.speedProfile = parsedProfile;
     }
 
+    // Ensure default_rider_lqr.txt stiff weights don't over-saturate now that M22 is physical
+    if (this.params.q_phi > 90.0) {
+      this.params.q_phi = 45.0;
+      this.params.q_delta = 4.0;
+      this.params.q_dphi = 5.0;
+      this.params.q_ddelta = 0.6;
+      this.params.q_psie = 45.0;
+      this.params.q_ela = 35.0;
+      this.params.r_steer = 0.25;
+    }
+
     if (this.longitudinal) {
       Object.assign(this.longitudinal.p, this.params);
     }
@@ -133,7 +144,8 @@ export class MotorcycleRiderLQR {
     const mf = bp.m_f;
     const xf = x_f_contact - x_r - 0.02;
     const hf = z_pivot + bp.z_h - 0.55 * (bp.L_f0 - bp.s_f0) * cosLam;
-    const u = hf * cosLam - (b + c - xf) * sinLam;
+    // Perpendicular offset of front assembly CG ahead of steer axis (~triple-clamp offset + wheel)
+    const u = (bp.d_f ?? 0.032) + 0.015;
 
     return {
       b, c, a, hr, xf, hf, u,
@@ -167,7 +179,6 @@ export class MotorcycleRiderLQR {
     const detM = M11 * M22 - M12 * M12;
 
     // 2. Velocity-Proportional Damping / Gyroscopic Matrix (v * C1)
-    // Off-diagonal signs reflect ISO 8855 (+phi right, +delta left)
     const S_r = Jyy_r / Rrw;
     const S_f = Jyy_f / Rfw;
     const S_t = S_r + S_f;
@@ -178,7 +189,6 @@ export class MotorcycleRiderLQR {
     const C1_22 = (cosL / b) * (mf * u * xf + S_f * sinL) + (c_steer / Math.max(0.5, v));
 
     // 3. Gravity & Velocity-Squared Stiffness Matrix (g * K0 + v^2 * K2)
-    // Steer left (delta > 0) turns left -> centrifugal roll right (ddphi > 0), so K2_12 < 0
     const nu = mf * u + mr * a * (c / b) + mf * xf * (c / b);
     const K0_11 = -(mr * hr + mf * hf);
     const K0_12 = -nu;
@@ -217,15 +227,18 @@ export class MotorcycleRiderLQR {
     A[3 * 6 + 2] = -(inv10 * D11 + inv11 * D21);
     A[3 * 6 + 3] = -(inv10 * D12 + inv11 * D22);
 
+    // Path Kinematics:
+    // d(psi_e)/dt = +k_psi_delta * delta + k_psi_ddelta * d_delta
+    // e_la = (Y_target - Y) - L_la * psi_e  =>  d(e_la)/dt = -v * psi_e - L_la * d(psi_e)/dt
     const k_psi_delta = (v * cosL) / b;
     const k_psi_ddelta = (c * cosL) / b;
     A[4 * 6 + 1] = k_psi_delta;
     A[4 * 6 + 3] = k_psi_ddelta;
 
     const L_la = this.params.lookaheadMin + this.params.lookaheadGain * v;
-    A[5 * 6 + 1] = L_la * k_psi_delta;
-    A[5 * 6 + 3] = L_la * k_psi_ddelta;
-    A[5 * 6 + 4] = v;
+    A[5 * 6 + 1] = -L_la * k_psi_delta;
+    A[5 * 6 + 3] = -L_la * k_psi_ddelta;
+    A[5 * 6 + 4] = -v;
 
     const B = new Float64Array(6);
     B[2] = inv01;
