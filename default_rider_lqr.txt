@@ -16,12 +16,12 @@ gripMargin = 0.90
 aeroCdA = 0.32
 
 [LQR_WEIGHTS]
-q_phi = 180.0
+q_phi = 50.0
 q_delta = 15.0
 q_dphi = 12.0
 q_ddelta = 2.5
 q_psie = 45.0
-q_ela = 22.0
+q_ela = 150.0
 r_steer = 0.15
 
 [SPEED_PROFILE]
