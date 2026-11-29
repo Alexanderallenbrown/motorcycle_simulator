@@ -36,23 +36,56 @@
       backdrop-filter: blur(10px);
       border: 1px solid var(--panel-border);
       border-radius: 8px;
-      padding: 12px 14px;
+      padding: 10px 12px;
       z-index: 10;
-      font-size: 12.5px;
+      font-size: 12px;
       box-shadow: 0 8px 24px rgba(0,0,0,0.38);
+      transition: max-height 0.2s ease, width 0.2s ease;
     }
-    .panel h1 {
-      font-size: 15px;
-      margin: 0 0 4px 0;
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .panel-header h1, .panel-header h2-title {
+      font-size: 14px;
+      font-weight: 700;
+      margin: 0;
       color: var(--accent);
       letter-spacing: 0.02em;
     }
+    .collapse-btn {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: var(--text);
+      width: 24px;
+      height: 22px;
+      padding: 0;
+      border-radius: 4px;
+      font-size: 14px;
+      line-height: 1;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .panel.collapsed .panel-body {
+      display: none;
+    }
+    .panel.collapsed {
+      width: auto !important;
+      min-width: 175px;
+      padding: 8px 10px;
+    }
     .panel h2 {
-      font-size: 12px;
+      font-size: 11px;
       text-transform: uppercase;
       letter-spacing: 0.06em;
       color: var(--muted);
-      margin: 10px 0 6px 0;
+      margin: 9px 0 5px 0;
       border-bottom: 1px solid rgba(255,255,255,0.1);
       padding-bottom: 3px;
       display: flex;
@@ -62,17 +95,17 @@
     .doc-links {
       display: flex;
       flex-wrap: wrap;
-      gap: 6px;
-      margin: 6px 0 8px 0;
+      gap: 5px;
+      margin: 6px 0 6px 0;
     }
     .doc-badge {
       display: inline-block;
       background: rgba(56, 189, 248, 0.14);
       border: 1px solid rgba(56, 189, 248, 0.35);
       color: var(--accent);
-      padding: 2px 7px;
+      padding: 2px 6px;
       border-radius: 4px;
-      font-size: 11px;
+      font-size: 10.5px;
       text-decoration: none;
       transition: background 0.15s;
     }
@@ -81,39 +114,43 @@
       color: #ffffff;
     }
     #top-left {
-      top: 12px;
-      left: 12px;
-      width: 310px;
-      max-height: calc(100vh - 24px);
+      top: 10px;
+      left: 10px;
+      width: 300px;
+      max-height: calc(100vh - 54px);
       overflow-y: auto;
     }
     #top-right {
-      top: 12px;
-      right: 12px;
-      width: 295px;
+      top: 10px;
+      right: 10px;
+      width: 325px;
+      max-height: calc(100vh - 54px);
+      overflow-y: auto;
     }
     #bottom-bar {
-      bottom: 12px;
+      bottom: 10px;
       left: 50%;
       transform: translateX(-50%);
       display: flex;
       gap: 14px;
       align-items: center;
-      padding: 8px 16px;
+      padding: 6px 14px;
+      font-size: 11.5px;
+      white-space: nowrap;
     }
     .btn-row {
       display: flex;
-      gap: 6px;
+      gap: 5px;
       flex-wrap: wrap;
-      margin-bottom: 6px;
+      margin-bottom: 5px;
     }
     button, label.file-btn {
       background: rgba(255, 255, 255, 0.08);
       border: 1px solid rgba(255, 255, 255, 0.18);
       color: var(--text);
-      padding: 5px 9px;
+      padding: 4px 8px;
       border-radius: 5px;
-      font-size: 11.5px;
+      font-size: 11px;
       cursor: pointer;
       transition: all 0.15s;
     }
@@ -142,33 +179,34 @@
     .telemetry-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 5px 10px;
+      gap: 4px 8px;
+      margin-top: 6px;
     }
     .tel-item {
       display: flex;
       flex-direction: column;
       background: rgba(0, 0, 0, 0.28);
-      padding: 4px 7px;
+      padding: 4px 6px;
       border-radius: 4px;
     }
     .tel-label {
-      font-size: 10px;
+      font-size: 9.5px;
       color: var(--muted);
       text-transform: uppercase;
     }
     .tel-val {
       font-family: "SFMono-Regular", Consolas, monospace;
-      font-size: 12.5px;
+      font-size: 12px;
       font-weight: 600;
     }
     .bar-wrap {
       position: relative;
       width: 100%;
-      height: 7px;
+      height: 6px;
       background: rgba(255,255,255,0.12);
       border-radius: 3px;
       overflow: hidden;
-      margin-top: 3px;
+      margin-top: 2px;
     }
     .bar-fill {
       height: 100%;
@@ -201,6 +239,15 @@
       width: 0%;
       background: var(--warn);
     }
+    #whipple-plot {
+      width: 100%;
+      height: 185px;
+      background: rgba(7, 11, 18, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 5px;
+      display: block;
+      margin-top: 4px;
+    }
     .checkbox-row {
       display: flex;
       align-items: center;
@@ -209,9 +256,51 @@
       cursor: pointer;
     }
     .status-pill {
-      font-size: 11px;
+      font-size: 10.5px;
       color: var(--muted);
-      margin-top: 4px;
+      margin-top: 3px;
+    }
+    /* Mobile Responsive Layout */
+    @media (max-width: 768px) {
+      #top-left {
+        top: 8px;
+        left: 8px;
+        width: calc(100vw - 16px);
+        max-height: 48vh;
+        z-index: 20;
+      }
+      #top-right {
+        top: auto;
+        bottom: 42px;
+        right: 8px;
+        left: 8px;
+        width: calc(100vw - 16px);
+        max-height: 46vh;
+        z-index: 19;
+      }
+      #top-left.collapsed {
+        width: auto !important;
+        right: auto;
+      }
+      #top-right.collapsed {
+        width: auto !important;
+        left: auto;
+      }
+      #bottom-bar {
+        bottom: 6px;
+        font-size: 10px;
+        gap: 8px;
+        padding: 4px 10px;
+        max-width: calc(100vw - 16px);
+        overflow: hidden;
+      }
+      #bottom-bar span:last-child {
+        display: none;
+      }
+      button, label.file-btn {
+        padding: 6px 9px;
+        font-size: 11.5px;
+      }
     }
     /* Eigenvalue Sweep Modal */
     .modal-backdrop {
@@ -223,7 +312,7 @@
       display: none;
       align-items: center;
       justify-content: center;
-      padding: 20px;
+      padding: 16px;
     }
     .modal-backdrop.open {
       display: flex;
@@ -235,7 +324,7 @@
       width: min(940px, 96vw);
       max-height: 92vh;
       overflow-y: auto;
-      padding: 16px 20px;
+      padding: 14px 18px;
       box-shadow: 0 20px 50px rgba(0,0,0,0.65);
     }
     .modal-header {
@@ -244,16 +333,16 @@
       align-items: center;
       border-bottom: 1px solid rgba(255,255,255,0.12);
       padding-bottom: 8px;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
     }
     .modal-header h3 {
       margin: 0;
-      font-size: 15px;
+      font-size: 14px;
       color: var(--accent);
     }
     #eig-canvas {
       width: 100%;
-      height: 390px;
+      height: 380px;
       background: #090d16;
       border: 1px solid rgba(255,255,255,0.12);
       border-radius: 6px;
@@ -275,142 +364,158 @@
 
 <!-- LEFT CONTROL & DOCUMENTATION PANEL -->
 <div id="top-left" class="panel">
-  <h1>MDS-11DOF &bull; ISO 8855</h1>
-  <div style="color: var(--muted); font-size: 11px;">Nonlinear Motorcycle Dynamics &amp; LQR Rider</div>
-
-  <div class="doc-links">
-    <a class="doc-badge" href="motorcycle_model_11dof.html" target="_blank">11-DOF Derivation</a>
-    <a class="doc-badge" href="motorcycle_rider_lqr.html" target="_blank">LQR Rider Theory</a>
-    <a class="doc-badge" href="rodrigues_rotation_tutorial.html" target="_blank">Rodrigues Tutorial</a>
-    <a class="doc-badge" href="https://alexanderallenbrown.github.io/motorcycle_model_fourth" target="_blank" rel="noopener">4th-Order Whipple</a>
+  <div class="panel-header">
+    <div>
+      <h1>MDS-11DOF &bull; ISO 8855</h1>
+      <div style="color: var(--muted); font-size: 10.5px;">Nonlinear Motorcycle &amp; LQR Rider</div>
+    </div>
+    <button type="button" class="collapse-btn" data-target="top-left" title="Minimize/Expand Controls">&minus;</button>
   </div>
 
-  <h2>Simulation &amp; Capture</h2>
-  <div class="btn-row">
-    <button id="btn-run" type="button" class="active">Run</button>
-    <button id="btn-pause" type="button">Pause</button>
-    <button id="btn-reset" type="button">Reset</button>
-    <button id="btn-rec" type="button">Record Video</button>
-    <button id="btn-csv" type="button">Download CSV (<span id="csv-count">0</span>)</button>
-  </div>
+  <div class="panel-body">
+    <div class="doc-links">
+      <a class="doc-badge" href="motorcycle_model_11dof.html" target="_blank">11-DOF Derivation</a>
+      <a class="doc-badge" href="motorcycle_rider_lqr.html" target="_blank">LQR Rider Theory</a>
+      <a class="doc-badge" href="rodrigues_rotation_tutorial.html" target="_blank">Rodrigues Tutorial</a>
+      <a class="doc-badge" href="https://alexanderallenbrown.github.io/motorcycle_model_fourth" target="_blank" rel="noopener">4th-Order Whipple</a>
+    </div>
 
-  <div style="font-size: 11px; color: var(--muted); margin: 4px 0;">Render Speed</div>
-  <div class="btn-row" id="speed-btns">
-    <button type="button" data-speed="0.25">0.25x</button>
-    <button type="button" data-speed="0.5">0.5x</button>
-    <button type="button" data-speed="1" class="active">1.0x</button>
-    <button type="button" data-speed="2">2.0x</button>
-    <button type="button" data-speed="5">5.0x</button>
-  </div>
+    <h2>Simulation &amp; Capture</h2>
+    <div class="btn-row">
+      <button id="btn-run" type="button" class="active">Run</button>
+      <button id="btn-pause" type="button">Pause</button>
+      <button id="btn-reset" type="button">Reset</button>
+      <button id="btn-rec" type="button">Record Video</button>
+      <button id="btn-csv" type="button">Download CSV (<span id="csv-count">0</span>)</button>
+    </div>
 
-  <div style="font-size: 11px; color: var(--muted); margin: 4px 0;">Camera View (Drag to Orbit)</div>
-  <div class="btn-row" id="cam-btns">
-    <button type="button" data-cam="chase" class="active">Chase</button>
-    <button type="button" data-cam="rider">Rider POV</button>
-    <button type="button" data-cam="top">Top-Down</button>
-    <button type="button" data-cam="orbit">Free Orbit</button>
-  </div>
+    <div style="font-size: 10.5px; color: var(--muted); margin: 3px 0;">Render Speed</div>
+    <div class="btn-row" id="speed-btns">
+      <button type="button" data-speed="0.25">0.25x</button>
+      <button type="button" data-speed="0.5">0.5x</button>
+      <button type="button" data-speed="1" class="active">1.0x</button>
+      <button type="button" data-speed="2">2.0x</button>
+      <button type="button" data-speed="5">5.0x</button>
+    </div>
 
-  <h2>
-    <span>1. Motorcycle Plant (.txt)</span>
-    <a class="doc-badge" href="motorcycle_model_11dof.html#coords" target="_blank">Model Math &rarr;</a>
-  </h2>
-  <div class="btn-row">
-    <label class="file-btn">Upload Bike .txt<input type="file" id="file-bike" accept=".txt" /></label>
-    <button id="dl-bike" type="button">Sample Bike .txt</button>
-    <button id="btn-eig" type="button">Eigenvalue Sweep</button>
-  </div>
-  <div class="status-pill" id="bike-status">Loading default_motorcycle.txt...</div>
+    <div style="font-size: 10.5px; color: var(--muted); margin: 3px 0;">Camera View (Drag to Orbit)</div>
+    <div class="btn-row" id="cam-btns">
+      <button type="button" data-cam="chase" class="active">Chase</button>
+      <button type="button" data-cam="rider">Rider POV</button>
+      <button type="button" data-cam="top">Top-Down</button>
+      <button type="button" data-cam="orbit">Free Orbit</button>
+    </div>
 
-  <h2>
-    <span>2. Road Centerline (.txt)</span>
-    <a class="doc-badge" href="motorcycle_rider_lqr.html#augmentation" target="_blank">ISO Path &rarr;</a>
-  </h2>
-  <div class="btn-row">
-    <label class="file-btn">Upload Road .txt<input type="file" id="file-road" accept=".txt" /></label>
-    <button id="dl-road" type="button">Sample Road .txt</button>
-  </div>
-  <div class="status-pill" id="road-status">Loading default_road.txt...</div>
+    <h2>
+      <span>1. Motorcycle Plant (.txt)</span>
+      <a class="doc-badge" href="motorcycle_model_11dof.html#coords" target="_blank">Model Math &rarr;</a>
+    </h2>
+    <div class="btn-row">
+      <label class="file-btn">Upload Bike .txt<input type="file" id="file-bike" accept=".txt" /></label>
+      <button id="dl-bike" type="button">Sample Bike .txt</button>
+      <button id="btn-eig" type="button">Eigenvalue Sweep</button>
+    </div>
+    <div class="status-pill" id="bike-status">Loading default_motorcycle.txt...</div>
 
-  <h2>
-    <span>3. LQR Rider &amp; Speed (.txt)</span>
-    <a class="doc-badge" href="motorcycle_rider_lqr.html#lqr" target="_blank">LQR Solver &rarr;</a>
-  </h2>
-  <div class="btn-row">
-    <label class="file-btn">Upload Rider .txt<input type="file" id="file-rider" accept=".txt" /></label>
-    <button id="dl-rider" type="button">Sample Rider .txt</button>
-  </div>
-  <div class="status-pill" id="rider-status">Loading default_rider_lqr.txt...</div>
+    <h2>
+      <span>2. Road Centerline (.txt)</span>
+      <a class="doc-badge" href="motorcycle_rider_lqr.html#augmentation" target="_blank">ISO Path &rarr;</a>
+    </h2>
+    <div class="btn-row">
+      <label class="file-btn">Upload Road .txt<input type="file" id="file-road" accept=".txt" /></label>
+      <button id="dl-road" type="button">Sample Road .txt</button>
+    </div>
+    <div class="status-pill" id="road-status">Loading default_road.txt...</div>
 
-  <h2>Viewport Aids</h2>
-  <label class="checkbox-row"><input type="checkbox" id="chk-lookahead" checked /> Show Pure Pursuit Target</label>
-  <label class="checkbox-row"><input type="checkbox" id="chk-forces" checked /> Show Tire Force Vectors</label>
-  <label class="checkbox-row"><input type="checkbox" id="chk-lateral-only" checked /> Lateral Tire Forces Only (Fy)</label>
-  <label class="checkbox-row"><input type="checkbox" id="chk-loop" checked /> Loop Track Continuously</label>
+    <h2>
+      <span>3. LQR Rider &amp; Speed (.txt)</span>
+      <a class="doc-badge" href="motorcycle_rider_lqr.html#lqr" target="_blank">LQR Solver &rarr;</a>
+    </h2>
+    <div class="btn-row">
+      <label class="file-btn">Upload Rider .txt<input type="file" id="file-rider" accept=".txt" /></label>
+      <button id="dl-rider" type="button">Sample Rider .txt</button>
+    </div>
+    <div class="status-pill" id="rider-status">Loading default_rider_lqr.txt...</div>
+
+    <h2>Viewport Aids</h2>
+    <label class="checkbox-row"><input type="checkbox" id="chk-lookahead" checked /> Show Pure Pursuit Target</label>
+    <label class="checkbox-row"><input type="checkbox" id="chk-forces" checked /> Show Tire Force Vectors</label>
+    <label class="checkbox-row"><input type="checkbox" id="chk-lateral-only" checked /> Lateral Tire Forces Only (Fy)</label>
+    <label class="checkbox-row"><input type="checkbox" id="chk-loop" checked /> Loop Track Continuously</label>
+  </div>
 </div>
 
 <!-- RIGHT LIVE TELEMETRY PANEL -->
 <div id="top-right" class="panel">
-  <h2>Live Motorcycle Telemetry</h2>
-  <div class="telemetry-grid">
-    <div class="tel-item">
-      <span class="tel-label">Time / Station</span>
-      <span class="tel-val" id="tel-time">0.00s | 0.0m</span>
-    </div>
-    <div class="tel-item">
-      <span class="tel-label">Speed / Goal</span>
-      <span class="tel-val" id="tel-speed">0.0 / 0.0 m/s</span>
-    </div>
-    <div class="tel-item">
-      <span class="tel-label">Gear / Engine</span>
-      <span class="tel-val" id="tel-gear">G1 @ 1300 rpm</span>
-    </div>
-    <div class="tel-item">
-      <span class="tel-label">Roll (&phi;) / Pitch (&theta;)</span>
-      <span class="tel-val" id="tel-att">0.0&deg; / 0.0&deg;</span>
-    </div>
-    <div class="tel-item">
-      <span class="tel-label">Steer (&delta;) / Lookahead Err</span>
-      <span class="tel-val" id="tel-steer">0.0&deg; | 0.00m</span>
-    </div>
-    <div class="tel-item">
-      <span class="tel-label">Fork / Swingarm</span>
-      <span class="tel-val" id="tel-susp">0.0mm | 0.0&deg;</span>
-    </div>
-    <div class="tel-item">
-      <span class="tel-label">Front Grip (% &mu;Fz)</span>
-      <span class="tel-val" id="tel-gripf">0%</span>
-    </div>
-    <div class="tel-item">
-      <span class="tel-label">Rear Grip (% &mu;Fz)</span>
-      <span class="tel-val" id="tel-gripr">0%</span>
-    </div>
+  <div class="panel-header">
+    <h2-title>Live Telemetry &amp; Whipple States</h2-title>
+    <button type="button" class="collapse-btn" data-target="top-right" title="Minimize/Expand Telemetry">&minus;</button>
   </div>
 
-  <div style="margin-top: 8px;">
-    <div style="display:flex; justify-content:space-between; font-size:11px;">
-      <span>Rider Steer Torque (&larr; L | R &rarr;)</span><span id="lbl-steer-tau">0.0 N&middot;m</span>
-    </div>
-    <div class="bar-wrap">
-      <div class="center-tick"></div>
-      <div id="bar-steer-l" class="steer-fill-left"></div>
-      <div id="bar-steer-r" class="steer-fill-right"></div>
+  <div class="panel-body">
+    <div class="telemetry-grid">
+      <div class="tel-item">
+        <span class="tel-label">Time / Station</span>
+        <span class="tel-val" id="tel-time">0.00s | 0.0m</span>
+      </div>
+      <div class="tel-item">
+        <span class="tel-label">Speed / Goal</span>
+        <span class="tel-val" id="tel-speed">0.0 / 0.0 m/s</span>
+      </div>
+      <div class="tel-item">
+        <span class="tel-label">Gear / Engine</span>
+        <span class="tel-val" id="tel-gear">G1 @ 1300 rpm</span>
+      </div>
+      <div class="tel-item">
+        <span class="tel-label">Roll (&phi;) / Pitch (&theta;)</span>
+        <span class="tel-val" id="tel-att">0.0&deg; / 0.0&deg;</span>
+      </div>
+      <div class="tel-item">
+        <span class="tel-label">Steer (&delta;) / Lookahead Err</span>
+        <span class="tel-val" id="tel-steer">0.0&deg; | 0.00m</span>
+      </div>
+      <div class="tel-item">
+        <span class="tel-label">Fork / Swingarm</span>
+        <span class="tel-val" id="tel-susp">0.0mm | 0.0&deg;</span>
+      </div>
+      <div class="tel-item">
+        <span class="tel-label">Front Grip (% &mu;Fz)</span>
+        <span class="tel-val" id="tel-gripf">0%</span>
+      </div>
+      <div class="tel-item">
+        <span class="tel-label">Rear Grip (% &mu;Fz)</span>
+        <span class="tel-val" id="tel-gripr">0%</span>
+      </div>
     </div>
 
-    <div style="display:flex; justify-content:space-between; font-size:11px; margin-top:6px;">
-      <span>Throttle</span><span id="lbl-th">0%</span>
-    </div>
-    <div class="bar-wrap"><div id="bar-th" class="bar-fill" style="background: var(--good);"></div></div>
+    <div style="margin-top: 6px;">
+      <div style="display:flex; justify-content:space-between; font-size:10.5px;">
+        <span>Rider Steer Torque (&larr; L | R &rarr;)</span><span id="lbl-steer-tau">0.0 N&middot;m</span>
+      </div>
+      <div class="bar-wrap">
+        <div class="center-tick"></div>
+        <div id="bar-steer-l" class="steer-fill-left"></div>
+        <div id="bar-steer-r" class="steer-fill-right"></div>
+      </div>
 
-    <div style="display:flex; justify-content:space-between; font-size:11px; margin-top:5px;">
-      <span>Front Brake (Trail-Limited)</span><span id="lbl-bf">0%</span>
-    </div>
-    <div class="bar-wrap"><div id="bar-bf" class="bar-fill" style="background: var(--danger);"></div></div>
+      <div style="display:flex; justify-content:space-between; font-size:10.5px; margin-top:4px;">
+        <span>Throttle</span><span id="lbl-th">0%</span>
+      </div>
+      <div class="bar-wrap"><div id="bar-th" class="bar-fill" style="background: var(--good);"></div></div>
 
-    <div style="display:flex; justify-content:space-between; font-size:11px; margin-top:5px;">
-      <span>Rear Brake (Trail-Limited)</span><span id="lbl-br">0%</span>
+      <div style="display:flex; justify-content:space-between; font-size:10.5px; margin-top:4px;">
+        <span>Front Brake (Trail-Limited)</span><span id="lbl-bf">0%</span>
+      </div>
+      <div class="bar-wrap"><div id="bar-bf" class="bar-fill" style="background: var(--danger);"></div></div>
+
+      <div style="display:flex; justify-content:space-between; font-size:10.5px; margin-top:4px;">
+        <span>Rear Brake (Trail-Limited)</span><span id="lbl-br">0%</span>
+      </div>
+      <div class="bar-wrap"><div id="bar-br" class="bar-fill" style="background: var(--warn);"></div></div>
     </div>
-    <div class="bar-wrap"><div id="bar-br" class="bar-fill" style="background: var(--warn);"></div></div>
+
+    <h2>Scrolling Whipple States &amp; Path Error</h2>
+    <canvas id="whipple-plot" width="300" height="185"></canvas>
   </div>
 </div>
 
@@ -431,7 +536,7 @@
         <button id="btn-eig-close" type="button">Close</button>
       </div>
     </div>
-    <canvas id="eig-canvas" width="900" height="390"></canvas>
+    <canvas id="eig-canvas" width="900" height="380"></canvas>
     <div style="font-size: 11.5px; color: var(--muted); margin-top: 8px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
       <span>Left: Growth/Decay Rate <strong>Re(&lambda;) [1/s]</strong> (Values &lt; 0 are asymptotically stable).</span>
       <span>Right: Damped Modal Frequency <strong>Im(&lambda;)/(2&pi;) [Hz]</strong> (Weave, Wobble/Caster, Suspension modes).</span>
@@ -747,7 +852,7 @@ r_steer = 0.25
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
 
-  // Persistent Chase Camera Orbit State (relative to bike heading & position)
+  // Persistent Chase Camera Orbit State
   let chaseYawOffset = 0.0;
   let chasePitch = 0.34;
   let chaseDistance = 5.4;
@@ -777,7 +882,6 @@ r_steer = 0.25
     chaseDistance = Math.max(2.2, Math.min(18.0, chaseDistance + e.deltaY * 0.004));
   }, { passive: true });
 
-  // Sky Dome & Natural Daylight Lighting
   const skyDome = createSkyDome();
   scene.add(skyDome);
 
@@ -789,7 +893,6 @@ r_steer = 0.25
   dirLight.castShadow = true;
   scene.add(dirLight);
 
-  // Expansive Green Grass Ground Plane
   const grassTexture = createGrassTexture();
   const grassPlaneMat = new THREE.MeshStandardMaterial({
     map: grassTexture,
@@ -941,7 +1044,6 @@ r_steer = 0.25
   const taillightMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 1.6 });
   const visorMat     = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.92, roughness: 0.08 });
 
-  // Sculpted Fuel Tank & Shrouds
   const tankGroup = new THREE.Group();
   tankGroup.position.set(0.56, 0.54, 0);
   const tankMain = new THREE.Mesh(new THREE.SphereGeometry(0.24, 20, 16), bodyPaintMat);
@@ -958,7 +1060,6 @@ r_steer = 0.25
   }
   bikeRoot.add(tankGroup);
 
-  // Engine Block, Cylinder Bank, Radiator & Belly Pan
   const crankcase = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.26, 0.28), engineMat);
   crankcase.position.set(0.38, 0.18, 0);
   crankcase.castShadow = true;
@@ -980,7 +1081,6 @@ r_steer = 0.25
   bellyPan.rotation.z = 0.08;
   bikeRoot.add(bellyPan);
 
-  // Trellis Frame Rails
   for (const side of [-1, 1]) {
     const railUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.65, 8), bodyPaintMat);
     railUpper.position.set(0.54, 0.44, side * 0.13);
@@ -993,7 +1093,6 @@ r_steer = 0.25
     bikeRoot.add(railLower);
   }
 
-  // Tail Section, Rider Seat & LED Taillight
   const tailFairing = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.11, 0.22), bodyPaintMat);
   tailFairing.position.set(-0.08, 0.52, 0);
   tailFairing.rotation.z = 0.22;
@@ -1009,14 +1108,12 @@ r_steer = 0.25
   taillight.position.set(-0.36, 0.58, 0);
   bikeRoot.add(taillight);
 
-  // Exhaust Header & Swept Silencer
   const muffler = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.038, 0.38, 14), chromeMat);
   muffler.position.set(-0.12, 0.18, -0.18);
   muffler.rotation.z = Math.PI / 2 + 0.38;
   muffler.rotation.y = -0.12;
   bikeRoot.add(muffler);
 
-  // Tucked Sport-Street Rider
   const riderGroup = new THREE.Group();
   const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.38, 10, 14), carbonMat);
   torso.position.set(0.32, 0.68, 0);
@@ -1057,7 +1154,6 @@ r_steer = 0.25
   }
   bikeRoot.add(riderGroup);
 
-  // Rear Swingarm & Rear Wheel Assembly
   const swingarmPivot = new THREE.Group();
   bikeRoot.add(swingarmPivot);
 
@@ -1073,7 +1169,6 @@ r_steer = 0.25
   rearWheelMesh.position.set(-0.55, -0.09, 0);
   swingarmPivot.add(rearWheelMesh);
 
-  // Front Steered Assembly
   const steerHeadGroup = new THREE.Group();
   steerHeadGroup.position.set(0.92, 0.62, 0);
   bikeRoot.add(steerHeadGroup);
@@ -1132,7 +1227,101 @@ r_steer = 0.25
   scene.add(arrowFront, arrowRear);
 
   // =========================================================================
-  // 5. EIGENVALUE SWEEP PLOTTER & VIDEO RECORDER (MP4 / H.264 PRIORITY)
+  // 5. SCROLLING LIVE WHIPPLE & PATH ERROR PLOTTER
+  // =========================================================================
+  const MAX_HISTORY = 320; // ~10.6 seconds at 30 Hz UI update
+  const traceHistory = []; // { t, phiDeg, deltaDeg, dphiDeg, ddeltaDeg, e_la, psieDeg }
+
+  function pushTraceSample(t, state, cmd) {
+    const phiDeg = ((state[3] ?? 0) * 180) / Math.PI;
+    const deltaDeg = ((state[6] ?? 0) * 180) / Math.PI;
+    const dphiDeg = ((state[13] ?? 0) * 180) / Math.PI;
+    const ddeltaDeg = ((state[16] ?? 0) * 180) / Math.PI;
+    const e_la = cmd?.debug?.e_la ?? 0;
+    const psieDeg = ((cmd?.debug?.psi_e ?? cmd?.debug?.psie ?? 0) * 180) / Math.PI;
+
+    traceHistory.push({ t, phiDeg, deltaDeg, dphiDeg, ddeltaDeg, e_la, psieDeg });
+    if (traceHistory.length > MAX_HISTORY) {
+      traceHistory.shift();
+    }
+  }
+
+  function renderWhipplePlot(targetCanvas = document.getElementById('whipple-plot')) {
+    if (!targetCanvas) return;
+    const ctx = targetCanvas.getContext('2d');
+    const W = targetCanvas.width;
+    const H = targetCanvas.height;
+    ctx.clearRect(0, 0, W, H);
+
+    ctx.fillStyle = '#070b12';
+    ctx.fillRect(0, 0, W, H);
+
+    const padL = 34, padR = 8, padT = 16, padB = 14, gap = 18;
+    const subH = (H - padT - padB - gap) / 2;
+    const plotW = W - padL - padR;
+
+    const y1Top = padT;
+    const y2Top = padT + subH + gap;
+
+    function drawSubGrid(yTop, title, minVal, maxVal, unit) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(padL, yTop, plotW, subH);
+
+      // Zero line
+      const yZero = yTop + subH - ((0 - minVal) / (maxVal - minVal)) * subH;
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.beginPath();
+      ctx.moveTo(padL, yZero);
+      ctx.lineTo(padL + plotW, yZero);
+      ctx.stroke();
+
+      ctx.fillStyle = '#9fb3c8';
+      ctx.font = '9.5px monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(`${maxVal}${unit}`, padL - 3, yTop + 8);
+      ctx.fillText(`0`, padL - 3, yZero + 3);
+      ctx.fillText(`${minVal}${unit}`, padL - 3, yTop + subH);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = 'bold 9.5px -apple-system, sans-serif';
+      ctx.fillText(title, padL + 4, yTop - 4);
+    }
+
+    drawSubGrid(y1Top, 'Whipple: φ (cyan) | δ (amber) | φ̇/2 (green) | δ̇/3 (pink)', -45, 45, '°');
+    drawSubGrid(y2Top, 'Path Error: e_la [m] (emerald) | ψ_e/10 [deg] (violet)', -3, 3, '');
+
+    if (traceHistory.length < 2) return;
+
+    function plotLine(accessor, yTop, minVal, maxVal, color, scale = 1.0) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.45;
+      ctx.beginPath();
+      for (let i = 0; i < traceHistory.length; i++) {
+        const x = padL + (i / (MAX_HISTORY - 1)) * plotW;
+        const raw = accessor(traceHistory[i]) * scale;
+        const clamped = Math.max(minVal, Math.min(maxVal, raw));
+        const y = yTop + subH - ((clamped - minVal) / (maxVal - minVal)) * subH;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+
+    // Top subplot: Whipple states
+    plotLine(d => d.phiDeg, y1Top, -45, 45, '#38bdf8', 1.0);
+    plotLine(d => d.deltaDeg, y1Top, -45, 45, '#fbbf24', 1.0);
+    plotLine(d => d.dphiDeg, y1Top, -45, 45, '#34d399', 0.5);
+    plotLine(d => d.ddeltaDeg, y1Top, -45, 45, '#f472b6', 0.33);
+
+    // Bottom subplot: Path error
+    plotLine(d => d.e_la, y2Top, -3, 3, '#10b981', 1.0);
+    plotLine(d => d.psieDeg, y2Top, -3, 3, '#a78bfa', 0.1);
+  }
+
+  // =========================================================================
+  // 6. EIGENVALUE SWEEP PLOTTER & COMPOSITE HUD VIDEO RECORDER
   // =========================================================================
   let lastEigenCSV = '';
 
@@ -1271,18 +1460,131 @@ r_steer = 0.25
     }
   }
 
-  // Video Recording Controller (H.264 MP4 first, WebM fallback)
+  // Offscreen Composite Canvas for Video Recording (3D Scene + Live Telemetry Panel)
+  const recordCanvas = document.createElement('canvas');
+  const recordCtx = recordCanvas.getContext('2d');
   let mediaRecorder = null;
   let recordedChunks = [];
   let isRecording = false;
   let recordingMime = 'video/mp4';
   let recordingExt = 'mp4';
 
+  function drawTelemetryOverlayOnRecordCanvas() {
+    if (!isRecording || !bike || !bike.telemetry) return;
+    const W = recordCanvas.width;
+    const H = recordCanvas.height;
+    recordCtx.clearRect(0, 0, W, H);
+
+    // 1. Copy current Three.js WebGL frame
+    recordCtx.drawImage(renderer.domElement, 0, 0, W, H);
+
+    // 2. Draw Telemetry HUD Panel on top-right of video frame
+    const panelW = Math.min(340, Math.round(W * 0.34));
+    const panelH = Math.min(430, H - 28);
+    const px = W - panelW - 14;
+    const py = 14;
+
+    recordCtx.save();
+    recordCtx.fillStyle = 'rgba(15, 23, 34, 0.86)';
+    recordCtx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+    recordCtx.lineWidth = 1.5;
+    recordCtx.beginPath();
+    recordCtx.roundRect(px, py, panelW, panelH, 8);
+    recordCtx.fill();
+    recordCtx.stroke();
+
+    const tel = bike.telemetry;
+    const cmd = lastRiderCmd;
+
+    recordCtx.fillStyle = '#38bdf8';
+    recordCtx.font = 'bold 13px -apple-system, sans-serif';
+    recordCtx.textAlign = 'left';
+    recordCtx.fillText('LIVE TELEMETRY • ISO 8855 11-DOF', px + 12, py + 20);
+
+    const rows = [
+      ['Time / Station', `${simTime.toFixed(2)}s | ${(cmd.debug?.station ?? 0).toFixed(1)}m`],
+      ['Speed / Goal', `${(tel.speed ?? 0).toFixed(1)} / ${(cmd.debug?.goalSpeed ?? 0).toFixed(1)} m/s`],
+      ['Gear / Engine', `G${tel.gear ?? 1} @ ${tel.rpm ?? 1300} rpm`],
+      ['Roll (φ) / Pitch (θ)', `${(tel.rollDeg ?? 0).toFixed(1)}° / ${(tel.pitchDeg ?? 0).toFixed(1)}°`],
+      ['Steer (δ) / Err e_la', `${(tel.steerDeg ?? 0).toFixed(1)}° | ${(cmd.debug?.e_la ?? 0).toFixed(2)}m`],
+      ['Grip Front / Rear', `${Math.round(tel.gripF ?? 0)}% / ${Math.round(tel.gripR ?? 0)}%`]
+    ];
+
+    let curY = py + 40;
+    for (const [label, val] of rows) {
+      recordCtx.fillStyle = '#9fb3c8';
+      recordCtx.font = '11px -apple-system, sans-serif';
+      recordCtx.textAlign = 'left';
+      recordCtx.fillText(label, px + 12, curY);
+
+      recordCtx.fillStyle = '#f0f4f8';
+      recordCtx.font = 'bold 11.5px monospace';
+      recordCtx.textAlign = 'right';
+      recordCtx.fillText(val, px + panelW - 12, curY);
+      curY += 19;
+    }
+
+    // Steer Torque Center-Zero Bar
+    const tauSteer = cmd.tauSteer ?? 0;
+    const maxTau = rider?.params?.maxSteerTorque || 65.0;
+    const tauFrac = Math.min(0.5, (Math.abs(tauSteer) / maxTau) * 0.5);
+    const barX = px + 12;
+    const barW = panelW - 24;
+
+    recordCtx.fillStyle = '#9fb3c8';
+    recordCtx.font = '10.5px -apple-system, sans-serif';
+    recordCtx.textAlign = 'left';
+    recordCtx.fillText(`Steer Torque: ${tauSteer >= 0 ? '+' : ''}${tauSteer.toFixed(1)} N·m`, barX, curY + 2);
+    curY += 7;
+    recordCtx.fillStyle = 'rgba(255,255,255,0.14)';
+    recordCtx.fillRect(barX, curY, barW, 6);
+    if (tauSteer >= 0) {
+      recordCtx.fillStyle = '#38bdf8';
+      recordCtx.fillRect(barX + barW * (0.5 - tauFrac), curY, barW * tauFrac, 6);
+    } else {
+      recordCtx.fillStyle = '#fbbf24';
+      recordCtx.fillRect(barX + barW * 0.5, curY, barW * tauFrac, 6);
+    }
+    recordCtx.fillStyle = '#ffffff';
+    recordCtx.fillRect(barX + barW * 0.5 - 1, curY - 1, 2, 8);
+    curY += 16;
+
+    // Throttle & Front Brake Bars
+    const actBars = [
+      ['Throttle', cmd.throttle ?? 0, '#34d399'],
+      ['Front Brake', cmd.brakeF ?? 0, '#f87171']
+    ];
+    for (const [lbl, frac, col] of actBars) {
+      recordCtx.fillStyle = '#9fb3c8';
+      recordCtx.font = '10.5px -apple-system, sans-serif';
+      recordCtx.textAlign = 'left';
+      recordCtx.fillText(`${lbl}: ${Math.round(frac * 100)}%`, barX, curY);
+      curY += 4;
+      recordCtx.fillStyle = 'rgba(255,255,255,0.14)';
+      recordCtx.fillRect(barX, curY, barW, 5);
+      recordCtx.fillStyle = col;
+      recordCtx.fillRect(barX, curY, barW * Math.max(0, Math.min(1, frac)), 5);
+      curY += 14;
+    }
+
+    // Blit live scrolling Whipple & Path Error canvas into HUD
+    const plotCanvas = document.getElementById('whipple-plot');
+    const remH = py + panelH - curY - 10;
+    if (plotCanvas && remH > 60) {
+      recordCtx.drawImage(plotCanvas, barX, curY, barW, remH);
+    }
+
+    recordCtx.restore();
+  }
+
   function toggleVideoRecording() {
     const btnRec = document.getElementById('btn-rec');
     if (!isRecording) {
       try {
-        const stream = renderer.domElement.captureStream(60);
+        recordCanvas.width = renderer.domElement.width;
+        recordCanvas.height = renderer.domElement.height;
+        const stream = recordCanvas.captureStream(60);
+
         const candidates = [
           { mime: 'video/mp4;codecs=avc1.42E01E', ext: 'mp4' },
           { mime: 'video/mp4;codecs=avc1.4D401E', ext: 'mp4' },
@@ -1332,7 +1634,7 @@ r_steer = 0.25
   }
 
   // =========================================================================
-  // 6. ASYNC INITIALIZATION FROM REPO .TXT FILES + SIMULATION LOOP
+  // 7. ASYNC INITIALIZATION FROM REPO .TXT FILES + SIMULATION LOOP
   // =========================================================================
   let activeBikeTxt = FALLBACK_BIKE_TXT;
   let activeRoadTxt = '';
@@ -1368,7 +1670,6 @@ r_steer = 0.25
     bike.reset(startSpeed);
     if (rider.reset) rider.reset();
 
-    // Short 0.25s upright trim settle so suspension sags cleanly without leaning
     for (let i = 0; i < 125; i++) {
       const phi = bike.state[3];
       const pRate = bike.state[12];
@@ -1382,17 +1683,16 @@ r_steer = 0.25
       ? Math.atan2(roadPoints[1].Y - roadPoints[0].Y, roadPoints[1].X - roadPoints[0].X)
       : 0;
 
-    // Zero all lateral/roll/steer states so loop wrap or reset enters straight trim
     bike.state[0] = startX;
     bike.state[1] = startY;
     bike.state[2] = startZ + 0.42;
-    bike.state[3] = 0.0;        // phi (roll)
-    bike.state[5] = startPsi;   // psi (yaw aligned with road tangent)
-    bike.state[6] = 0.0;        // delta (steer)
-    bike.state[11] = 0.0;       // vy (lateral velocity)
-    bike.state[13] = 0.0;       // dphi (roll rate)
-    bike.state[15] = 0.0;       // dpsi (yaw rate)
-    bike.state[16] = 0.0;       // ddelta (steer rate)
+    bike.state[3] = 0.0;
+    bike.state[5] = startPsi;
+    bike.state[6] = 0.0;
+    bike.state[11] = 0.0;
+    bike.state[13] = 0.0;
+    bike.state[15] = 0.0;
+    bike.state[16] = 0.0;
 
     lastRiderCmd = rider.update(0.01, bike.state, roadPoints);
     if (bike.telemetry) {
@@ -1411,12 +1711,13 @@ r_steer = 0.25
     simTime = 0.0;
     trackFinished = false;
     csvRows = [];
+    traceHistory.length = 0;
     lastCsvLogTime = -1;
     lastFrameTime = performance.now();
 
     placeBikeAtTrackStart(14.0);
+    pushTraceSample(0.0, bike.state, lastRiderCmd);
 
-    // Always render immediately so Reset works visibly even while paused
     updateVisuals(bike.telemetry, lastRiderCmd);
     renderer.render(scene, camera);
   }
@@ -1490,7 +1791,6 @@ r_steer = 0.25
       targetMarker.position.set(cmd.debug.targetX, targetRoadZ + 0.25, -cmd.debug.targetY);
     }
 
-    // Rotate tire-frame forces (Fx, Fy) by vehicle yaw psi into ISO inertial coordinates
     const showForces = document.getElementById('chk-forces').checked;
     const lateralOnly = document.getElementById('chk-lateral-only').checked;
     arrowFront.visible = showForces;
@@ -1570,7 +1870,6 @@ r_steer = 0.25
       controls.update();
     }
 
-    // Center-zero rider handlebar torque bar (ISO 8855: +tauSteer = Left, -tauSteer = Right)
     const tauSteer = cmd.tauSteer ?? 0;
     const maxTau = rider?.params?.maxSteerTorque || 65.0;
     const tauPct = Math.min(50, (Math.abs(tauSteer) / maxTau) * 50);
@@ -1599,6 +1898,8 @@ r_steer = 0.25
     document.getElementById('lbl-br').textContent = `${Math.round(cmd.brakeR * 100)}%`;
     document.getElementById('bar-br').style.width = `${cmd.brakeR * 100}%`;
     document.getElementById('csv-count').textContent = csvRows.length;
+
+    renderWhipplePlot();
   }
 
   function animate(now) {
@@ -1615,21 +1916,18 @@ r_steer = 0.25
       for (let s = 0; s < subSteps; s++) {
         const curStation = lastRiderCmd.debug?.station ?? 0;
 
-        // Check end-of-road behavior
         if (curStation >= maxStation - 2.0) {
           if (loopEnabled) {
-            // Cleanly re-enter track start in straight-line trim at current speed
             const carrySpeed = Math.max(8.0, bike.telemetry?.speed ?? 14.0);
             placeBikeAtTrackStart(carrySpeed);
             continue;
           } else {
-            // Smoothly brake to a stop at the end of the road
             const spd = bike.telemetry?.speed ?? 0;
             if (spd <= 0.35) {
-              bike.state[10] = 0; // vx = 0
-              bike.state[11] = 0; // vy = 0
-              bike.state[13] = 0; // dphi = 0
-              bike.state[15] = 0; // dpsi = 0
+              bike.state[10] = 0;
+              bike.state[11] = 0;
+              bike.state[13] = 0;
+              bike.state[15] = 0;
               lastRiderCmd = {
                 ...lastRiderCmd,
                 tauSteer: 0,
@@ -1676,16 +1974,45 @@ r_steer = 0.25
           ].join(','));
         }
       }
+
+      pushTraceSample(simTime, bike.state, lastRiderCmd);
       updateVisuals(bike.telemetry, lastRiderCmd);
     } else if (cameraMode === 'orbit') {
       controls.update();
     }
+
     renderer.render(scene, camera);
+    if (isRecording) {
+      drawTelemetryOverlayOnRecordCanvas();
+    }
   }
 
   // =========================================================================
-  // 7. UI EVENT HANDLERS
+  // 8. UI EVENT HANDLERS & RESPONSIVE PANEL COLLAPSE
   // =========================================================================
+  function setPanelCollapsed(panelId, collapsed) {
+    const panel = document.getElementById(panelId);
+    const btn = panel?.querySelector('.collapse-btn');
+    if (!panel || !btn) return;
+    panel.classList.toggle('collapsed', collapsed);
+    btn.innerHTML = collapsed ? '+' : '&minus;';
+  }
+
+  document.querySelectorAll('.collapse-btn').forEach(btn => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const targetId = btn.dataset.target;
+      const panel = document.getElementById(targetId);
+      setPanelCollapsed(targetId, !panel.classList.contains('collapsed'));
+    };
+  });
+
+  // Auto-collapse panels on mobile screens so the 3D scene isn't crowded
+  if (window.innerWidth <= 768) {
+    setPanelCollapsed('top-left', true);
+    setPanelCollapsed('top-right', true);
+  }
+
   document.getElementById('btn-run').onclick = (e) => {
     e.preventDefault();
     if (trackFinished) {
@@ -1752,7 +2079,6 @@ r_steer = 0.25
   document.getElementById('dl-rider').onclick = () => triggerDownload('default_rider_lqr.txt', activeRiderTxt);
   document.getElementById('dl-road').onclick = () => triggerDownload('default_road.txt', activeRoadTxt);
 
-  // Eigenvalue Sweep Pop-Up + Raw CSV Export
   const eigModal = document.getElementById('eig-modal');
   let wasRunningBeforeModal = true;
 
@@ -1833,6 +2159,10 @@ r_steer = 0.25
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
+    if (isRecording) {
+      recordCanvas.width = renderer.domElement.width;
+      recordCanvas.height = renderer.domElement.height;
+    }
   });
 
   // Boot simulator
