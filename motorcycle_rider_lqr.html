@@ -136,21 +136,22 @@
   </style>
 </head>
 <body>
-<a href="index.html">Launch 11-DOF WebGL Simulator &rarr;</a>
 <nav class="toc">
   <h2>Contents</h2>
   <ul>
     <li><a href="#intro">1. Why Unified LQR + Pure Pursuit?</a></li>
     <li><a href="#whipple-core">2. Core 4th-Order Whipple Plant</a></li>
-    <li class="sub"><a href="#param-lumping">2.1 Parameter Extraction from 11-DOF</a></li>
-    <li class="sub"><a href="#mdk-to-ss">2.2 MDK to State-Space Form</a></li>
+    <li class="sub"><a href="#iso-signs">2.1 ISO 8855 vs. Meijaard Sign Mapping</a></li>
+    <li class="sub"><a href="#param-lumping">2.2 Parameter Extraction from 11-DOF</a></li>
+    <li class="sub"><a href="#mdk-to-ss">2.3 MDK to State-Space Form</a></li>
     <li><a href="#augmentation">3. Path-Tracking State Augmentation</a></li>
     <li class="sub"><a href="#yaw-error">3.1 Yaw Heading Error State ($\psi_e$)</a></li>
     <li class="sub"><a href="#lookahead-error">3.2 Pure Pursuit Lookahead Error ($e_{\text{la}}$)</a></li>
     <li><a href="#augmented-ss">4. Augmented 6-State Linear System</a></li>
     <li><a href="#lqr">5. LQR Cost &amp; Riccati Synthesis</a></li>
     <li class="sub"><a href="#sign-iter">5.1 Hamiltonian Matrix Sign Solver</a></li>
-    <li><a href="#scheduling">6. Speed Quantization &amp; Gain Scheduling</a></li>
+    <li><a href="#smoothing">6. Path Splining &amp; Low-Pass Filtering</a></li>
+    <li><a href="#scheduling">7. Speed Quantization &amp; Gain Scheduling</a></li>
   </ul>
 </nav>
 
@@ -160,7 +161,7 @@
 
   <div class="admonition">
     <div class="admonition-title">Model Lineage &amp; Context</div>
-    This controller is synthesized directly from the linear <a href="https://alexanderallenbrown.github.io/motorcycle_model_fourth" target="_blank" rel="noopener">Fourth-Order Motorcycle/Bicycle Model (Whipple Derivation)</a> and deployed to stabilize and steer the nonlinear <a href="motorcycle_model_11dof.html">Eleventh-Order Motorcycle Simulator</a>. By augmenting the 4th-order roll/steer dynamics with kinematic heading error and Pure Pursuit lookahead error, a single Linear Quadratic Regulator (LQR) naturally executes countersteering while tracking arbitrary road centerlines.
+    This controller is synthesized directly from the linear <a href="https://alexanderallenbrown.github.io/motorcycle_model_fourth" target="_blank" rel="noopener">Fourth-Order Motorcycle/Bicycle Model (Whipple Derivation)</a> and deployed to stabilize and steer the nonlinear <a href="motorcycle_model_11dof.html">Eleventh-Order Motorcycle Simulator</a>. By augmenting the 4th-order roll/steer dynamics with kinematic heading error and Pure Pursuit lookahead error in ISO 8855 coordinates, a single Linear Quadratic Regulator (LQR) naturally executes countersteering while tracking arbitrary 3D road centerlines.
   </div>
 
   <div class="legend">
@@ -172,7 +173,7 @@
 
   <h2 id="intro">1. Why Unified LQR + Pure Pursuit?</h2>
   <p>
-    Controlling a single-track vehicle along a path presents a classic non-minimum-phase challenge: <strong>countersteering</strong>. To initiate a left turn ($+Y$ in ISO 8855), the rider must first apply a brief negative (rightward) steering torque $T_{in,\delta} &lt; 0$, causing the contact patches to move right out from under the center of mass so the motorcycle leans left ($\phi &lt; 0$) before the handlebars turn left ($\delta &gt; 0$).
+    Controlling a single-track vehicle along a path presents a classic non-minimum-phase challenge: <strong>countersteering</strong>. To initiate a left turn ($+Y$ in ISO 8855), the rider must first apply a brief negative (rightward) steering torque $T_{in,\delta} &lt; 0$, causing the tire contact patches to move right out from under the center of mass so the motorcycle leans left ($\phi &lt; 0$) before the handlebars turn left ($\delta &gt; 0$).
   </p>
   <p>
     While cascaded PID architectures separate outer-loop path tracking (commanding a target roll angle $\phi_{\text{des}}$) from inner-loop roll stabilization, augmenting the <a href="https://alexanderallenbrown.github.io/motorcycle_model_fourth" target="_blank" rel="noopener">4th-order Whipple model</a> with path-error states offers two major advantages:
@@ -184,35 +185,53 @@
 
   <h2 id="whipple-core">2. Core 4th-Order Whipple Plant</h2>
   <p>
-    As derived in <a href="https://alexanderallenbrown.github.io/motorcycle_model_fourth#final-equations-of-motion-in-mdk-form" target="_blank" rel="noopener">Section 14 of the Fourth-Order Motorcycle Model</a>, linearizing the motorcycle about straight running ($\phi = 0, \delta = 0$) at constant forward speed $v$ yields the coupled roll-steer equations in Mass-Damping-Stiffness (MDK) form:
+    Linearizing the motorcycle about straight running ($\phi = 0, \delta = 0$) at constant forward speed $v$ yields the coupled roll-steer equations in Mass-Damping-Stiffness (MDK) form:
   </p>
   $$\color{#1d4ed8}{\mathbf{M}\begin{bmatrix} \ddot{\phi} \\ \ddot{\delta} \end{bmatrix} + v\,\mathbf{C}_1 \begin{bmatrix} \dot{\phi} \\ \dot{\delta} \end{bmatrix} + \left(g\,\mathbf{K}_0 + v^2\,\mathbf{K}_2\right)\begin{bmatrix} \phi \\ \delta \end{bmatrix}} = \color{#b42318}{\begin{bmatrix} 0 \\ 1 \end{bmatrix} T_{in,\delta}}$$
   <p>
     where we restrict rider actuation solely to handlebar steering torque $u = T_{in,\delta}$ (setting rider upper-body lean torque $T_{in,\phi} = 0$).
   </p>
 
-  <h3 id="param-lumping">2.1 Parameter Extraction from the 11-DOF Model</h3>
+  <h3 id="iso-signs">2.1 ISO 8855 vs. Meijaard Sign Mapping</h3>
   <p>
-    To ensure the linear design model remains synchronized with the nonlinear <a href="motorcycle_model_11dof.html">11-DOF simulation model</a>, the equivalent Whipple parameters are computed directly from the 11-DOF geometry at nominal static suspension sag ($s_{f0}, \beta_{s0}$):
+    Standard Whipple benchmark tables (Meijaard et al., 2007) use SAE/aerospace coordinates ($+X$ forward, $+Y$ right, $+Z$ down), whereas our simulator uses right-handed <strong>ISO 8855</strong> ($+X$ forward, $+Y$ left, $+Z$ up):
+  </p>
+  <ul>
+    <li><strong>Roll ($\phi$):</strong> Right-hand rule about $+X$ means $\phi &gt; 0$ leans <strong>right</strong> in both conventions ($\phi_{\text{ISO}} = +\phi_M$).</li>
+    <li><strong>Steer ($\delta$) &amp; Yaw ($\psi$):</strong> Right-hand rule about $+Z$ (up) means $\delta &gt; 0$ steers <strong>left</strong> and $\psi &gt; 0$ turns <strong>left</strong>, opposite to $+Z$-down ($\delta_{\text{ISO}} = -\delta_M$, $\psi_{\text{ISO}} = -\psi_M$, $T_{\text{ISO}} = -T_M$).</li>
+  </ul>
+  <p>
+    Substituting $\delta_M = -\delta$ and $T_M = -T_{in,\delta}$ into the $2\times 2$ MDK equations flips the sign of every off-diagonal $(1,2)$ and $(2,1)$ coupling term relative to Meijaard's tables while keeping diagonal entries positive-definite:
+  </p>
+  $$\mathbf{M} = \begin{bmatrix} I_{xx,r} + m_r h_r^2 + m_f h_f^2 & m_f h_f u + I_{zz,f}\sin\lambda \\ m_f h_f u + I_{zz,f}\sin\lambda & I_{zz,f} + m_f u^2 \end{bmatrix}$$
+  $$\mathbf{C}_1 = \begin{bmatrix} 0 & -\frac{\cos\lambda}{b}\left(m_r a h_r + m_f x_f h_f + m_f h_f c + S_t h_r + S_f\cos\lambda\right) \\ \frac{\cos\lambda}{b}\left(S_f + S_r\sin\lambda\right) & \frac{\cos\lambda}{b}\left(m_f u x_f + S_f\sin\lambda\right) + \frac{c_\delta}{v} \end{bmatrix}$$
+  $$\mathbf{K}_0 = \begin{bmatrix} -(m_r h_r + m_f h_f) & -\nu \\ -\nu & -\nu\sin\lambda \end{bmatrix}, \qquad \mathbf{K}_2 = \begin{bmatrix} 0 & -\frac{\cos\lambda}{b}\left(m_r h_r + m_f h_f + S_t\right) \\ 0 & \frac{\cos\lambda}{b}\left(m_f u + S_f\sin\lambda\right) \end{bmatrix}$$
+  <p>
+    where $S_r = J_{yy,r}/R_{rw}$, $S_f = J_{yy,f}/R_{fw}$, $S_t = S_r + S_f$, and $\nu = m_f u + m_r a(c/b) + m_f x_f(c/b)$. Notice that $K_{2,12} &lt; 0$ ensures that steering left ($\delta &gt; 0$) generates a positive centrifugal roll acceleration ($\ddot{\phi} = -M_{11}^{-1}v^2 K_{2,12}\delta &gt; 0$, leaning right), which is the physical mechanism behind countersteering.
+  </p>
+
+  <h3 id="param-lumping">2.2 Parameter Extraction from the 11-DOF Model</h3>
+  <p>
+    To keep the linear design model synchronized with the nonlinear <a href="motorcycle_model_11dof.html">11-DOF simulation model</a>, the equivalent Whipple parameters are extracted directly from the 11-DOF geometry at nominal static suspension sag ($s_{f0}, \beta_{s0}$):
   </p>
   <ul>
     <li><strong>Wheelbase ($b$) &amp; Ground Trail ($c$):</strong> Computed from the nominal rear axle location $x_r = -L_s\cos\beta_{s0}$, steering head coordinates $(x_h, z_h)$, caster angle $\lambda$, and triple-clamp offset $d_f$:
       $$b = x_{f,\text{contact}} - x_r, \qquad c = \left(x_h + z_{h,\text{ground}}\tan\lambda\right) - x_{f,\text{contact}}$$
     </li>
-    <li><strong>Rear Frame + Rider Lumping ($m_r^{\text{eq}}, a, h_r$):</strong> The sprung chassis/rider ($m_b$) and unsprung rear swingarm/wheel ($m_r$) are lumped into a single equivalent rear frame center of mass $(a, h_r)$ measured forward and upward from the rear tire contact patch.</li>
-    <li><strong>Front Assembly ($m_f, x_f, h_f, u$):</strong> Extracted from the steered fork and front wheel assembly, yielding the perpendicular CG offset $u = h_f\cos\lambda - (b + c - x_f)\sin\lambda$.</li>
+    <li><strong>Rear Frame + Rider Lumping ($m_r^{\text{eq}}, a, h_r$):</strong> The sprung chassis/rider ($m_b$) and unsprung rear swingarm/wheel ($m_r$) are lumped into an equivalent rear frame center of mass $(a, h_r)$ measured forward and upward from the rear tire contact patch.</li>
+    <li><strong>Front Assembly ($m_f, x_f, h_f, u$):</strong> Extracted from the steered fork and front wheel assembly, where $u \approx d_f + 0.015\text{ m}$ is the perpendicular lever arm of the front assembly CG ahead of the steering axis.</li>
   </ul>
 
-  <h3 id="mdk-to-ss">2.2 MDK to 4th-Order State-Space Form</h3>
+  <h3 id="mdk-to-ss">2.3 MDK to 4th-Order State-Space Form</h3>
   <p>
-    Following <a href="https://alexanderallenbrown.github.io/motorcycle_model_fourth#transforming-the-model-from-mdk-form-into-state-space-form" target="_blank" rel="noopener">Section 15 of the 4th-order derivation</a>, defining the balance state vector $\vec{x}_w = [\phi, \delta, \dot{\phi}, \dot{\delta}]^T$ gives:
+    Defining the balance state vector $\vec{x}_w = [\phi, \delta, \dot{\phi}, \dot{\delta}]^T$ gives:
   </p>
   $$\dot{\vec{x}}_w = \color{#1d4ed8}{\mathbf{A}_w(v)\,\vec{x}_w} + \color{#b42318}{\mathbf{B}_w\,T_{in,\delta}}$$
   $$\color{#1d4ed8}{\mathbf{A}_w(v) = \begin{bmatrix} \mathbf{0}_{2\times 2} & \mathbf{I}_{2\times 2} \\ -\mathbf{M}^{-1}(g\mathbf{K}_0 + v^2\mathbf{K}_2) & -\mathbf{M}^{-1}(v\mathbf{C}_1) \end{bmatrix}}, \qquad \color{#b42318}{\mathbf{B}_w = \begin{bmatrix} 0 \\ 0 \\ \mathbf{M}^{-1}\begin{bmatrix} 0 \\ 1 \end{bmatrix} \end{bmatrix}}$$
 
   <h2 id="augmentation">3. Path-Tracking State Augmentation</h2>
   <p>
-    In the <a href="https://alexanderallenbrown.github.io/motorcycle_model_fourth#eliminating-yaw" target="_blank" rel="noopener">4th-order Whipple derivation</a>, yaw angle $\psi$ is cyclic (ignorable) and eliminated because the model only studies open-loop stability on an infinite plane. For path tracking along an ISO 8855 road centerline $(X_{\text{ref}}(s), Y_{\text{ref}}(s))$, yaw orientation and lateral offset relative to the path are essential feedback states.
+    In the <a href="https://alexanderallenbrown.github.io/motorcycle_model_fourth#eliminating-yaw" target="_blank" rel="noopener">4th-order Whipple derivation</a>, yaw angle $\psi$ is cyclic (ignorable) and eliminated because the model studies open-loop stability on an infinite plane. For path tracking along an ISO 8855 road centerline $(X_{\text{ref}}(s), Y_{\text{ref}}(s))$, yaw orientation and lateral lookahead error relative to the path are essential feedback states.
   </p>
 
   <svg viewBox="0 0 500 265" xmlns="http://www.w3.org/2000/svg">
@@ -254,25 +273,25 @@
 
   <h3 id="yaw-error">3.1 Yaw Heading Error State ($\psi_e$)</h3>
   <p>
-    From the <a href="https://alexanderallenbrown.github.io/motorcycle_model_fourth" target="_blank" rel="noopener">Turning Kinematics</a> relation of the Whipple model, the linearized yaw rate of the motorcycle in ISO 8855 ($+\psi$ left, $+\delta$ left) is:
+    From the kinematic no-sideslip turning relation of the Whipple model, the linearized yaw rate in ISO 8855 ($+\psi$ left, $+\delta$ left) is:
   </p>
   $$\dot{\psi} = \color{#047857}{\frac{v\cos\lambda}{b}\,\delta + \frac{c\cos\lambda}{b}\,\dot{\delta}}$$
   <p>
-    Defining the heading error relative to the local road tangent angle $\psi_{\text{path}}(s)$ as $\psi_e = \psi - \psi_{\text{path}}$, and treating path curvature $\kappa_{\text{path}} = d\psi_{\text{path}}/ds$ as a slowly varying exogenous disturbance ($\dot{\psi}_{\text{path}} = v\kappa_{\text{path}}$), the linearized heading error rate is:
+    Defining the heading error relative to the local road tangent angle $\psi_{\text{path}}(s)$ as $\psi_e = \psi - \psi_{\text{path}}$, and treating path curvature $\kappa_{\text{path}} = d\psi_{\text{path}}/ds$ as an exogenous disturbance ($\dot{\psi}_{\text{path}} = v\kappa_{\text{path}}$), the linearized heading error rate is:
   </p>
   $$\dot{\psi}_e = \color{#047857}{\frac{v\cos\lambda}{b}\,\delta + \frac{c\cos\lambda}{b}\,\dot{\delta}} - v\kappa_{\text{path}}$$
 
   <h3 id="lookahead-error">3.2 Pure Pursuit Lookahead Error ($e_{\text{la}}$)</h3>
   <p>
-    In Pure Pursuit path tracking, we evaluate lateral cross-track error at a speed-dependent preview distance $L_{\text{la}}(v) = L_{\min} + k_{\text{la}} v$ ahead of the motorcycle's current station $s$. For small heading errors $\psi_e$, the lateral error at the lookahead point is:
+    In Pure Pursuit path tracking, we evaluate the cross-track offset of the target point $(X_{\text{target}}, Y_{\text{target}})$ at preview distance $L_{\text{la}}(v) = L_{\min} + k_{\text{la}} v$ expressed in the motorcycle's body-lateral ($+Y$ left) frame:
   </p>
-  $$e_{\text{la}} \approx e_y + L_{\text{la}}(v)\,\psi_e$$
+  $$e_{\text{la}} = -(X_{\text{target}} - X)\sin\psi + (Y_{\text{target}} - Y)\cos\psi \approx (Y_{\text{target}} - Y) - L_{\text{la}}(v)\,\psi_e$$
   <p>
-    where $\dot{e}_y = v\sin\psi_e \approx v\psi_e$. Differentiating $e_{\text{la}}$ with respect to time at quasi-steady speed $v$ directly links the Pure Pursuit error to the Whipple steering states:
+    Notice the minus sign on $L_{\text{la}}(v)\psi_e$: when the motorcycle points to the left of the path ($\psi_e &gt; 0$), the projected lookahead point lies to the left of the target path, making the remaining target-minus-lookahead error $e_{\text{la}}$ negative. Since $\dot{Y} = v\sin\psi_e \approx v\psi_e$, differentiating $e_{\text{la}}$ with respect to time gives:
   </p>
-  $$\dot{e}_{\text{la}} = \dot{e}_y + L_{\text{la}}(v)\,\dot{\psi}_e = \color{#047857}{v\,\psi_e + \frac{L_{\text{la}}(v)\,v\cos\lambda}{b}\,\delta + \frac{L_{\text{la}}(v)\,c\cos\lambda}{b}\,\dot{\delta}}$$
+  $$\dot{e}_{\text{la}} = -\dot{Y} - L_{\text{la}}(v)\,\dot{\psi}_e = \color{#047857}{-v\,\psi_e - \frac{L_{\text{la}}(v)\,v\cos\lambda}{b}\,\delta - \frac{L_{\text{la}}(v)\,c\cos\lambda}{b}\,\dot{\delta}}$$
   <p>
-    <em>Why retain both $\psi_e$ and $e_{\text{la}}$?</em> Even though $\dot{\psi}$ is algebraically determined by $(\delta, \dot{\delta})$, keeping $\psi_e$ as an explicit state provides independent yaw-rate damping in the LQR cost function, preventing high-speed fishtailing while $e_{\text{la}}$ provides smooth corner-entry preview.
+    With this exact sign, a positive lookahead error $e_{\text{la}} &gt; 0$ (target path is to the left) produces a positive optimal gain $K_{e_{\text{la}}} &gt; 0$, so $T_{in,\delta} = -K_{e_{\text{la}}} e_{\text{la}} &lt; 0$ initially steers <strong>right</strong> (countersteers) to initiate a left lean ($\phi &lt; 0$).
   </p>
 
   <h2 id="augmented-ss">4. Augmented 6-State Linear System</h2>
@@ -283,7 +302,7 @@
   <p>
     The complete continuous-time state-space model at forward speed $v$ is $\dot{\vec{x}}_{\text{aug}} = \mathbf{A}_{\text{aug}}(v)\vec{x}_{\text{aug}} + \mathbf{B}_{\text{aug}}T_{in,\delta}$:
   </p>
-  $$\begin{bmatrix} \dot{\phi} \\ \dot{\delta} \\ \ddot{\phi} \\ \ddot{\delta} \\ \dot{\psi}_e \\ \dot{e}_{\text{la}} \end{bmatrix} = \begin{bmatrix} \color{#1d4ed8}{\mathbf{A}_w(v)_{4\times 4}} & \mathbf{0}_{4\times 2} \\ \begin{matrix} 0 & \color{#047857}{\frac{v\cos\lambda}{b}} & 0 & \color{#047857}{\frac{c\cos\lambda}{b}} \\ 0 & \color{#047857}{\frac{L_{\text{la}} v\cos\lambda}{b}} & 0 & \color{#047857}{\frac{L_{\text{la}} c\cos\lambda}{b}} \end{matrix} & \begin{matrix} \color{#047857}{0} & \color{#047857}{0} \\ \color{#047857}{v} & \color{#047857}{0} \end{matrix} \end{bmatrix} \begin{bmatrix} \phi \\ \delta \\ \dot{\phi} \\ \dot{\delta} \\ \psi_e \\ e_{\text{la}} \end{bmatrix} + \begin{bmatrix} \color{#b42318}{\mathbf{B}_{w,4\times 1}} \\ 0 \\ 0 \end{bmatrix} T_{in,\delta}$$
+  $$\begin{bmatrix} \dot{\phi} \\ \dot{\delta} \\ \ddot{\phi} \\ \ddot{\delta} \\ \dot{\psi}_e \\ \dot{e}_{\text{la}} \end{bmatrix} = \begin{bmatrix} \color{#1d4ed8}{\mathbf{A}_w(v)_{4\times 4}} & \mathbf{0}_{4\times 2} \\ \begin{matrix} 0 & \color{#047857}{\frac{v\cos\lambda}{b}} & 0 & \color{#047857}{\frac{c\cos\lambda}{b}} \\ 0 & \color{#047857}{-\frac{L_{\text{la}} v\cos\lambda}{b}} & 0 & \color{#047857}{-\frac{L_{\text{la}} c\cos\lambda}{b}} \end{matrix} & \begin{matrix} \color{#047857}{0} & \color{#047857}{0} \\ \color{#047857}{-v} & \color{#047857}{0} \end{matrix} \end{bmatrix} \begin{bmatrix} \phi \\ \delta \\ \dot{\phi} \\ \dot{\delta} \\ \psi_e \\ e_{\text{la}} \end{bmatrix} + \begin{bmatrix} \color{#b42318}{\mathbf{B}_{w,4\times 1}} \\ 0 \\ 0 \end{bmatrix} T_{in,\delta}$$
 
   <h2 id="lqr">5. LQR Cost Function &amp; Riccati Synthesis</h2>
   <p>
@@ -308,28 +327,23 @@
   </p>
   $$\mathbf{H} = \begin{bmatrix} \mathbf{A}_{\text{aug}} & -\mathbf{B}_{\text{aug}} R_{\text{steer}}^{-1} \mathbf{B}_{\text{aug}}^T \\ -\mathbf{Q} & -\mathbf{A}_{\text{aug}}^T \end{bmatrix} \in \mathbb{R}^{12\times 12}$$
   <p>
-    Because $(\mathbf{A}_{\text{aug}}, \mathbf{B}_{\text{aug}})$ is stabilizable (for $v &gt; 0$) and $(\mathbf{Q}^{1/2}, \mathbf{A}_{\text{aug}})$ is detectable, $\mathbf{H}$ has no eigenvalues on the imaginary axis. Applying the <strong>Matrix Sign Function iteration</strong>:
-  </p>
-  $$\mathbf{Z}_{m+1} = \frac{1}{2}\left(\mathbf{Z}_m + \mathbf{Z}_m^{-1}\right), \qquad \mathbf{Z}_0 = \mathbf{H}$$
-  <p>
-    converges quadratically in ~12–18 iterations to $\mathbf{Z}_\infty = \text{sign}(\mathbf{H})$. Partitioning $\mathbf{Z}_\infty + \mathbf{I}_{12}$ into $6\times 6$ blocks $[\mathbf{U}_{11}, \mathbf{U}_{12}; \mathbf{U}_{21}, \mathbf{U}_{22}]$ isolates the stable invariant subspace via the linear least-squares system:
+    Applying the <strong>Matrix Sign Function iteration</strong> $\mathbf{Z}_{m+1} = \frac{1}{2}(\mathbf{Z}_m + \mathbf{Z}_m^{-1})$ starting from $\mathbf{Z}_0 = \mathbf{H}$ converges quadratically in ~12–18 iterations to $\mathbf{Z}_\infty = \text{sign}(\mathbf{H})$. Partitioning $\mathbf{Z}_\infty + \mathbf{I}_{12}$ into $6\times 6$ blocks $[\mathbf{U}_{11}, \mathbf{U}_{12}; \mathbf{U}_{21}, \mathbf{U}_{22}]$ isolates the stable invariant subspace via:
   </p>
   $$\mathbf{U}_{12}\,\mathbf{P} = -\mathbf{U}_{11} \implies \mathbf{P} = -\left(\mathbf{U}_{12}^T\mathbf{U}_{12}\right)^{-1}\mathbf{U}_{12}^T\mathbf{U}_{11}$$
 
-  <h2 id="scheduling">6. Speed Quantization &amp; Gain Scheduling</h2>
+  <h2 id="smoothing">6. Path Splining &amp; Low-Pass Filtering</h2>
   <p>
-    Because the Whipple dynamics depend strongly on speed (transitioning from unstable capsize/weave at low speeds to a self-stable speed range and lightly damped weave at high speeds), a single constant gain vector $\mathbf{K}$ cannot stabilize the motorcycle across its full operating envelope.
+    Discrete road centerline files (typically spaced every $\Delta s = 5\text{ m}$) introduce piecewise-constant segment headings if linearly interpolated, creating step jumps in $\psi_e$ at every waypoint boundary. To prevent torque chatter while preserving roll-loop phase margin, `MotorcycleRiderLQR.js` applies three signal-conditioning stages:
   </p>
+  <ol>
+    <li><strong>$C^1$ Catmull-Rom Road Sampling:</strong> Waypoint positions and tangents are interpolated with cubic Hermite/Catmull-Rom basis functions, yielding a continuous tangent angle $\psi_{\text{path}}(s)$ across segment boundaries, while lateral lane-offset ramps use cosine-smoothed transitions.</li>
+    <li><strong>Reference Low-Pass Filter ($\tau_{\text{ref}} = 0.08\text{ s}$):</strong> First-order exponential smoothing $\alpha_{\text{ref}} = \frac{\Delta t}{\tau_{\text{ref}} + \Delta t}$ filters $\psi_{\text{path}}$ and $(X_{\text{target}}, Y_{\text{target}})$. Plant feedback states $(\phi, \delta, \dot{\phi}, \dot{\delta})$ remain <strong>unfiltered</strong> so no phase lag degrades the Whipple weave/capsize stability margins.</li>
+    <li><strong>Neuromuscular Torque Filter ($\tau_{\text{steer}} = 0.025\text{ s}$):</strong> A fast ($f_c \approx 6.4\text{ Hz}$) first-order filter on the handlebar torque command models rider arm compliance and eliminates high-frequency actuator buzz.</li>
+  </ol>
+
+  <h2 id="scheduling">7. Speed Quantization &amp; Gain Scheduling</h2>
   <p>
-    At initialization (or whenever a vehicle or rider <code>.txt</code> file is loaded), `MotorcycleRiderLQR.js` solves the CARE across a grid of speed bins $v_k \in [v_{\min}, v_{\max}]$ spaced by $\Delta v = 1.5\text{ m/s}$:
-  </p>
-  $$\mathcal{G} = \Big\{ \big(v_k, \; \mathbf{K}(v_k), \; L_{\text{la}}(v_k)\big) \;\Big|\; v_k = v_{\min} + k\,\Delta v \Big\}$$
-  <p>
-    During real-time simulation, as the motorcycle accelerates or brakes smoothly under throttle and brake inputs, the controller linearly interpolates between adjacent speed bins $v_k \le v &lt; v_{k+1}$:
-  </p>
-  $$\mathbf{K}(v) = (1 - \alpha)\,\mathbf{K}(v_k) + \alpha\,\mathbf{K}(v_{k+1}), \qquad \alpha = \frac{v - v_k}{v_{k+1} - v_k}$$
-  <p>
-    This guarantees smooth, bump-free steering torque commands across transient braking and acceleration zones while preserving the exact theoretical stability margins of the linearized Whipple model at every speed.
+    At initialization (or whenever a vehicle or rider <code>.txt</code> file is loaded), `MotorcycleRiderLQR.js` solves the CARE across a grid of speed bins $v_k \in [v_{\min}, v_{\max}]$ spaced by $\Delta v = 1.5\text{ m/s}$ and linearly interpolates $\mathbf{K}(v)$ and $L_{\text{la}}(v)$ between adjacent bins during simulation.
   </p>
 
   <table>
@@ -344,11 +358,13 @@
     <tbody>
       <tr><td><code>lookaheadMin</code></td><td>$L_{\min}$</td><td><code>4.5</code> m</td><td>Minimum Pure Pursuit preview distance at low speed.</td></tr>
       <tr><td><code>lookaheadGain</code></td><td>$k_{\text{la}}$</td><td><code>0.45</code> s</td><td>Speed-proportional preview time headway ($L_{\text{la}} = L_{\min} + k_{\text{la}} v$).</td></tr>
+      <tr><td><code>refFilterTau</code></td><td>$\tau_{\text{ref}}$</td><td><code>0.08</code> s</td><td>Low-pass time constant smoothing road reference heading &amp; target point.</td></tr>
+      <tr><td><code>steerTorqueTau</code></td><td>$\tau_{\text{steer}}$</td><td><code>0.025</code> s</td><td>Neuromuscular handlebar actuator smoothing time constant.</td></tr>
       <tr><td><code>vStep</code></td><td>$\Delta v$</td><td><code>1.5</code> m/s</td><td>Speed quantization spacing for LQR Riccati gain table.</td></tr>
-      <tr><td><code>q_phi, q_dphi</code></td><td>$q_\phi, q_{\dot{\phi}}$</td><td><code>180, 12</code></td><td>Roll angle and roll-rate stabilization weights.</td></tr>
-      <tr><td><code>q_delta, q_ddelta</code></td><td>$q_\delta, q_{\dot{\delta}}$</td><td><code>15, 2.5</code></td><td>Steer angle and wobble/weave damping weights.</td></tr>
-      <tr><td><code>q_psie, q_ela</code></td><td>$q_{\psi_e}, q_{e_{\text{la}}}$</td><td><code>45, 22</code></td><td>Heading error damping and Pure Pursuit cross-track gain.</td></tr>
-      <tr><td><code>r_steer</code></td><td>$R_{\text{steer}}$</td><td><code>0.15</code></td><td>Handlebar torque effort penalty (tunes countersteer aggressiveness).</td></tr>
+      <tr><td><code>q_phi, q_dphi</code></td><td>$q_\phi, q_{\dot{\phi}}$</td><td><code>45, 5</code></td><td>Roll angle and roll-rate stabilization weights.</td></tr>
+      <tr><td><code>q_delta, q_ddelta</code></td><td>$q_\delta, q_{\dot{\delta}}$</td><td><code>4, 0.6</code></td><td>Steer angle and wobble/weave damping weights.</td></tr>
+      <tr><td><code>q_psie, q_ela</code></td><td>$q_{\psi_e}, q_{e_{\text{la}}}$</td><td><code>45, 35</code></td><td>Heading error damping and Pure Pursuit cross-track gain.</td></tr>
+      <tr><td><code>r_steer</code></td><td>$R_{\text{steer}}$</td><td><code>0.25</code></td><td>Handlebar torque effort penalty (tunes countersteer aggressiveness).</td></tr>
     </tbody>
   </table>
 </main>

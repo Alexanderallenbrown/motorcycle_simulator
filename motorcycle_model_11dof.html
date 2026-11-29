@@ -130,7 +130,6 @@
   </style>
 </head>
 <body>
-<a href="index.html">Launch 11-DOF WebGL Simulator &rarr;</a>
 <nav class="toc">
   <h2>Contents</h2>
   <ul>
@@ -141,26 +140,27 @@
     <li><a href="#kinematics">3. Rigid-Body &amp; Suspension Kinematics</a></li>
     <li class="sub"><a href="#swingarm">3.1 Rear Swingarm Kinematics</a></li>
     <li class="sub"><a href="#fork">3.2 Front Telescopic Fork Kinematics</a></li>
-    <li class="sub"><a href="#torus">3.3 Toroidal Tire Contact Geometry</a></li>
+    <li class="sub"><a href="#torus">3.3 Toroidal Tire &amp; 3D Road Contact</a></li>
     <li><a href="#energy">4. Kinetic &amp; Potential Energy</a></li>
     <li class="sub"><a href="#kinetic">4.1 Total Kinetic Energy ($T$)</a></li>
     <li class="sub"><a href="#potential">4.2 Total Potential Energy ($V$)</a></li>
     <li class="sub"><a href="#rayleigh">4.3 Rayleigh Dissipation Function ($\mathcal{D}$)</a></li>
     <li><a href="#lagrange">5. Lagrange's Equations of Motion</a></li>
-    <li><a href="#tires">6. Non-Conservative Tire &amp; Rider Forces</a></li>
+    <li><a href="#tires">6. Non-Conservative Tire, Aero &amp; Rider Forces</a></li>
     <li class="sub"><a href="#brush">6.1 Combined-Slip Brush Model</a></li>
-    <li class="sub"><a href="#virtual-work">6.2 Generalized Forces via Virtual Work</a></li>
-    <li><a href="#assembly">7. Assembled Mass Matrix &amp; State Space</a></li>
+    <li class="sub"><a href="#aero">6.2 Aerodynamic Drag, Lift &amp; Pitching Moment</a></li>
+    <li class="sub"><a href="#virtual-work">6.3 Generalized Forces via Virtual Work</a></li>
+    <li><a href="#assembly">7. Composite Mass Matrix &amp; State Space</a></li>
   </ul>
 </nav>
 
 <main>
   <h1>Eleventh-Order Nonlinear Motorcycle Model (ISO 8855)</h1>
-  <div class="author">Lagrangian Formulation with Telescopic Fork, Swingarm Suspension, and Brush Tires</div>
+  <div class="author">Lagrangian Formulation with Telescopic Fork, Swingarm Suspension, 3D Road Surface, and Brush Tires</div>
 
   <div class="admonition">
     <div class="admonition-title">Prerequisite &amp; Context</div>
-    This derivation builds directly upon the conventions, ISO 8855 vehicle-fixed coordinate system, and energy-based methodology introduced in the <a href="https://alexanderallenbrown.github.io/motorcycle_model_fourth" target="_blank" rel="noopener">Fourth-Order Linear Motorcycle/Bicycle Model (Whipple Derivation)</a>. Whereas the 4th-order model enforces non-holonomic knife-edge tire constraints to eliminate lateral and yaw velocities, this 11-DOF extension releases those constraints so that compliant brush tires, telescopic front forks, and rear swingarm dynamics can be simulated at large lean angles in real time.
+    This derivation builds directly upon the conventions, ISO 8855 vehicle-fixed coordinate system, and energy-based methodology introduced in the <a href="https://alexanderallenbrown.github.io/motorcycle_model_fourth" target="_blank" rel="noopener">Fourth-Order Linear Motorcycle/Bicycle Model (Whipple Derivation)</a>. Whereas the 4th-order model enforces non-holonomic knife-edge tire constraints to eliminate lateral and yaw velocities, this 11-DOF extension releases those constraints so that compliant brush tires, telescopic front forks, rear swingarm dynamics, and 3D road elevation/grade can be simulated at large lean angles in real time.
   </div>
 
   <div class="legend">
@@ -176,12 +176,12 @@
     In the <a href="https://alexanderallenbrown.github.io/motorcycle_model_fourth" target="_blank" rel="noopener">4th-order Whipple derivation</a>, small-angle linearization ($\sin\phi \approx \phi$, $\cos\phi \approx 1$) and zero tire sideslip ($\beta_f = \beta_r = 0$) collapse the equations of motion into two coupled second-order ODEs for roll ($\phi$) and steer ($\delta$). That formulation captures the fundamental weave, capsize, and caster eigenvalues of a two-wheeler at constant speed $U$.
   </p>
   <p>
-    To deploy a motorcycle inside a full-course WebGL driving/riding simulator (alongside braking, throttle, large lean angles up to $45^\circ$, and road undulations), we relax four core assumptions of the 4th-order model:
+    To deploy a motorcycle inside a full-course WebGL driving/riding simulator (alongside braking, throttle, large lean angles up to $45^\circ$, and 3D road grades), we relax four core assumptions of the 4th-order model:
   </p>
   <ol>
     <li><strong>Unlocked Planar &amp; Vertical Motion:</strong> Chassis translation $(X, Y, Z)$ and pitch/yaw rotations $(\theta, \psi)$ become full generalized coordinates.</li>
     <li><strong>Suspension Compliance:</strong> Front fork compression ($s_f$) and rear swingarm rotation ($\beta_s$) introduce pitch dive, anti-squat, and dynamic normal load transfer.</li>
-    <li><strong>Toroidal Tire Cross-Sections:</strong> Tires possess crown radii $(r_{cf}, r_{cr})$, causing the ground contact patch to migrate laterally as the motorcycle leans.</li>
+    <li><strong>Toroidal Tire Cross-Sections &amp; 3D Road Surface:</strong> Tires possess crown radii $(r_{cf}, r_{cr})$ and interact with a spatially varying 3D road surface $Z_{\text{road}}(X, Y)$ with local unit normal $\hat{n}_{\text{road}}$.</li>
     <li><strong>Brush Tire Mechanics:</strong> Instead of kinematic no-slip constraints, front and rear tires generate longitudinal and lateral forces through bristle deflection driven by slip ratio ($\kappa$), sideslip ($\alpha$), and camber ($\gamma$).</li>
   </ol>
 
@@ -255,17 +255,24 @@
     The angular velocity of the steered front frame $\mathcal{F}$ expressed in $\mathcal{B}$ is $\vec{\omega}_{\mathcal{F}}^{\mathcal{B}} = \vec{\omega}_{\mathcal{B}}^{\mathcal{B}} + \dot{\delta}\hat{e}_\lambda$.
   </p>
 
-  <h3 id="torus">3.3 Toroidal Tire Contact Geometry</h3>
+  <h3 id="torus">3.3 Toroidal Tire &amp; 3D Road Contact Geometry</h3>
   <p>
     Unlike the knife-edged disks in the <a href="https://alexanderallenbrown.github.io/motorcycle_model_fourth" target="_blank" rel="noopener">4th-order Whipple model</a>, each tire is a torus of major carcass radius $R_{0,i}$ and crown cross-section radius $r_{c,i}$ ($i \in \{f, r\}$). Let $\hat{n}_i^{\mathcal{I}}$ be the wheel's unit spin axis in inertial coordinates:
   </p>
   $$\hat{n}_r^{\mathcal{I}} = \mathbf{R}_{\mathcal{I}\mathcal{B}}\begin{bmatrix} 0 \\ 1 \\ 0 \end{bmatrix}, \qquad \hat{n}_f^{\mathcal{I}} = \mathbf{R}_{\mathcal{I}\mathcal{B}}\mathbf{R}_\lambda(\delta)\begin{bmatrix} 0 \\ 1 \\ 0 \end{bmatrix}$$
   <p>
-    The tire camber angle $\gamma_i$ satisfies $\sin\gamma_i = -\hat{n}_i^{\mathcal{I}}\cdot\hat{K}$. Projecting $\hat{K}$ onto the wheel plane gives the downward radial unit vector $\hat{u}_{r,i}^{\mathcal{I}}$, placing the lowest carcass contact point $P_i$ relative to wheel center $W_i$ at:
+    At each wheel's horizontal footprint $(X_{W_i}, Y_{W_i})$, the 3D road surface model queries the closest road centerline segment to evaluate local road elevation $Z_{\text{road},i}(X_{W_i}, Y_{W_i})$, longitudinal slope angle $\theta_{\text{road},i}$, and unit upward surface normal $\hat{n}_{\text{road},i}^{\mathcal{I}} = [-\sin\theta_{\text{road},i}\cos\psi_{\text{road},i}, \; -\sin\theta_{\text{road},i}\sin\psi_{\text{road},i}, \; \cos\theta_{\text{road},i}]^T$.
   </p>
-  $$\vec{r}_{P_i/W_i}^{\mathcal{I}} = -R_{0,i}\hat{u}_{r,i}^{\mathcal{I}} - r_{c,i}\hat{K}, \qquad \text{where } \hat{u}_{r,i}^{\mathcal{I}} = \frac{\hat{K} - (\hat{K}\cdot\hat{n}_i^{\mathcal{I}})\hat{n}_i^{\mathcal{I}}}{\|\hat{K} - (\hat{K}\cdot\hat{n}_i^{\mathcal{I}})\hat{n}_i^{\mathcal{I}}\|}$$
   <p>
-    Vertical tire carcass deflection on flat ground ($Z=0$) is $\Delta z_i = \max\big(0, \; -(\vec{r}_{W_i}^{\mathcal{I}} + \vec{r}_{P_i/W_i}^{\mathcal{I}})\cdot\hat{K}\big)$.
+    The tire camber angle $\gamma_i$ relative to the local road normal satisfies $\sin\gamma_i = -\hat{n}_i^{\mathcal{I}}\cdot\hat{n}_{\text{road},i}^{\mathcal{I}}$. Projecting $\hat{n}_{\text{road},i}^{\mathcal{I}}$ onto the wheel plane gives the radial unit vector $\hat{u}_{r,i}^{\mathcal{I}}$, placing the lowest carcass contact point $P_i$ relative to wheel center $W_i$ at:
+  </p>
+  $$\vec{r}_{P_i/W_i}^{\mathcal{I}} = -R_{0,i}\hat{u}_{r,i}^{\mathcal{I}} - r_{c,i}\hat{n}_{\text{road},i}^{\mathcal{I}}, \qquad \text{where } \hat{u}_{r,i}^{\mathcal{I}} = \frac{\hat{n}_{\text{road},i}^{\mathcal{I}} - (\hat{n}_{\text{road},i}^{\mathcal{I}}\cdot\hat{n}_i^{\mathcal{I}})\hat{n}_i^{\mathcal{I}}}{\|\hat{n}_{\text{road},i}^{\mathcal{I}} - (\hat{n}_{\text{road},i}^{\mathcal{I}}\cdot\hat{n}_i^{\mathcal{I}})\hat{n}_i^{\mathcal{I}}\|}$$
+  <p>
+    Normal tire carcass penetration into the 3D road surface is then:
+  </p>
+  $$\Delta z_i = \max\Big(0, \; \big(Z_{\text{road},i} - Z_{P_i}\big)\cos\theta_{\text{road},i}\Big)$$
+  <p>
+    When $\Delta z_i &gt; 0$, the normal contact force $F_{z,i} = \max(0, k_{t,i}\Delta z_i + c_{t,i}\dot{\Delta z}_i)$ acts along $\hat{n}_{\text{road},i}^{\mathcal{I}}$, naturally capturing hill-climb/descent load transfer and normal-force modulation over crests and dips.
   </p>
 
   <h2 id="energy">4. Kinetic &amp; Potential Energy</h2>
@@ -299,12 +306,9 @@
   <p>
     Applying the chain rule to $\frac{d}{dt}\left(\frac{\partial T}{\partial \dot{q}_k}\right)$ isolates the configuration-dependent symmetric mass matrix $\mathbf{M}(\vec{q}) \in \mathbb{R}^{11\times 11}$ on the left-hand side:
   </p>
-  $$\sum_{j=1}^{11} \color{#b45309}{M_{kj}(\vec{q})}\ddot{q}_j = \color{#b45309}{C_k(\vec{q}, \dot{\vec{q}})} + \color{#1d4ed8}{G_k(\vec{q}, \dot{\vec{q}}, \omega_f, \omega_r)} - \color{#b42318}{\frac{\partial V_{\text{grav}}}{\partial q_k}} - \color{#047857}{\left(\frac{\partial V_{\text{susp}}}{\partial q_k} + \frac{\partial \mathcal{D}}{\partial \dot{q}_k}\right)} + \color{#7e22ce}{Q_k^{\text{tire}}} + Q_k^{\text{input}}$$
-  <p>
-    where $M_{kj}(\vec{q}) = \frac{\partial^2 T}{\partial \dot{q}_k \partial \dot{q}_j}$ and $C_k = \frac{\partial T}{\partial q_k} - \sum_j \frac{\partial M_{kj}}{\partial q_l}\dot{q}_l\dot{q}_j$ contains all centrifugal and Coriolis accelerations.
-  </p>
+  $$\sum_{j=1}^{11} \color{#b45309}{M_{kj}(\vec{q})}\ddot{q}_j = \color{#b45309}{C_k(\vec{q}, \dot{\vec{q}})} + \color{#1d4ed8}{G_k(\vec{q}, \dot{\vec{q}}, \omega_f, \omega_r)} - \color{#b42318}{\frac{\partial V_{\text{grav}}}{\partial q_k}} - \color{#047857}{\left(\frac{\partial V_{\text{susp}}}{\partial q_k} + \frac{\partial \mathcal{D}}{\partial \dot{q}_k}\right)} + \color{#7e22ce}{Q_k^{\text{tire}}} + Q_k^{\text{aero}} + Q_k^{\text{input}}$$
 
-  <h2 id="tires">6. Non-Conservative Tire &amp; Rider Forces</h2>
+  <h2 id="tires">6. Non-Conservative Tire, Aero &amp; Rider Forces</h2>
 
   <h3 id="brush">6.1 Combined-Slip Brush Model</h3>
   <p>
@@ -320,23 +324,33 @@
   </p>
   $$\color{#7e22ce}{F_{tx,i} = \mu_i F_{z,i}\Phi_i \frac{\sigma_{x,i}}{\sigma_{\text{mag},i}}, \qquad F_{ty,i} = \mu_i F_{z,i}\Phi_i \frac{\sigma_{y,i}}{\sigma_{\text{mag},i}}}$$
 
-  <h3 id="virtual-work">6.2 Generalized Forces via Virtual Work</h3>
+  <h3 id="aero">6.2 Aerodynamic Drag, Lift &amp; Pitching Moment</h3>
   <p>
-    Using the principle of virtual work $\delta W^{\text{nc}} = \sum_{k=1}^{11} Q_k^{\text{nc}} \delta q_k$, each contact patch force $\vec{F}_{t,i}^{\mathcal{I}} = F_{tx,i}\hat{e}_{x,i} + F_{ty,i}\hat{e}_{y,i}$ and aligning moment $M_{tz,i}\hat{K}$ maps onto generalized coordinate $q_k$ via the contact Jacobian $\mathbf{J}_{P_i} = \frac{\partial \vec{r}_{P_i}^{\mathcal{I}}}{\partial \vec{q}}$:
+    At total airspeed $V_{\text{air}} = \|\vec{v}_{G_b}^{\mathcal{I}}\|$, aerodynamic drag $F_D = \frac{1}{2}\rho C_d A V_{\text{air}}^2$ acts opposite to the velocity vector, while aerodynamic lift $F_L = \frac{1}{2}\rho C_l A V_{\text{air}}^2$ acts along $+\hat{K}$. Because the center of pressure $(x_{\text{cp}}, z_{\text{cp}})$ lies above the composite center of mass, aerodynamic drag also generates a nose-up pitching moment $\vec{M}_{\text{aero}}^{\mathcal{I}} = (\mathbf{R}_{\mathcal{I}\mathcal{B}}\vec{r}_{\text{cp}/\text{cg}}^{\mathcal{B}}) \times \vec{F}_{\text{aero}}^{\mathcal{I}}$ mapped into the chassis Euler moment equations.
   </p>
-  $$\color{#7e22ce}{Q_k^{\text{tire}} = \sum_{i \in \{f, r\}} \left[ \left(\frac{\partial \vec{r}_{P_i}^{\mathcal{I}}}{\partial q_k}\right)^T \vec{F}_{t,i}^{\mathcal{I}} + \left(\frac{\partial \vec{\omega}_{i}^{\mathcal{I}}}{\partial \dot{q}_k}\right)^T \left(M_{tz,i}\hat{K} - R_{\text{eff},i}F_{tx,i}\hat{n}_i^{\mathcal{I}}\right) \right]}$$
+
+  <h3 id="virtual-work">6.3 Generalized Forces via Virtual Work</h3>
   <p>
-    For example, taking $q_k = \delta$ yields $\frac{\partial \vec{r}_{P_f}^{\mathcal{I}}}{\partial \delta} = \hat{e}_\lambda^{\mathcal{I}} \times \vec{r}_{P_f/H}^{\mathcal{I}}$, recovering the exact mechanical trail moment, camber jacking torque, and brake stand-up torque about the steering axis. Finally, rider actuation enters directly into the corresponding generalized force entries:
+    Using the principle of virtual work $\delta W^{\text{nc}} = \sum_{k=1}^{11} Q_k^{\text{nc}} \delta q_k$, each contact patch force $\vec{F}_{i}^{\mathcal{I}} = F_{tx,i}\hat{e}_{x,i} + F_{ty,i}\hat{e}_{y,i} + F_{z,i}\hat{n}_{\text{road},i}^{\mathcal{I}}$ and aligning moment $M_{tz,i}\hat{n}_{\text{road},i}^{\mathcal{I}}$ maps onto generalized coordinate $q_k$ via the contact Jacobian $\mathbf{J}_{P_i} = \frac{\partial \vec{r}_{P_i}^{\mathcal{I}}}{\partial \vec{q}}$:
+  </p>
+  $$\color{#7e22ce}{Q_k^{\text{tire}} = \sum_{i \in \{f, r\}} \left[ \left(\frac{\partial \vec{r}_{P_i}^{\mathcal{I}}}{\partial q_k}\right)^T \vec{F}_{i}^{\mathcal{I}} + \left(\frac{\partial \vec{\omega}_{i}^{\mathcal{I}}}{\partial \dot{q}_k}\right)^T \left(M_{tz,i}\hat{n}_{\text{road},i}^{\mathcal{I}} - R_{\text{eff},i}F_{tx,i}\hat{n}_i^{\mathcal{I}}\right) \right]}$$
+  <p>
+    Taking $q_k = \delta$ yields $\frac{\partial \vec{r}_{P_f}^{\mathcal{I}}}{\partial \delta} = \hat{e}_\lambda^{\mathcal{I}} \times \vec{r}_{P_f/H}^{\mathcal{I}}$, recovering the exact mechanical trail moment, camber jacking torque, and brake stand-up torque about the steering axis. Finally, rider actuation enters directly into the corresponding generalized force entries:
   </p>
   $$Q_{\phi}^{\text{input}} = T_{in,\phi}, \qquad Q_{\delta}^{\text{input}} = T_{in,\delta}, \qquad Q_{\theta_f}^{\text{input}} = -\tau_{\text{brake},f}, \qquad Q_{\theta_r}^{\text{input}} = \tau_{\text{drive}} - \tau_{\text{brake},r}$$
 
-  <h2 id="assembly">7. Assembled Mass Matrix &amp; State Space Form</h2>
+  <h2 id="assembly">7. Composite Mass Matrix &amp; State Space Form</h2>
+  <p>
+    Because the generalized coordinates $(X, Y, Z)$ locate the rear swingarm pivot $O_b$ rather than the instantaneous composite center of mass, the upper-left $6\times 6$ chassis block of $\mathbf{M}(\vec{q})$ couples linear accelerations $(\ddot{X}, \ddot{Y}, \ddot{Z})$ with angular accelerations $(\ddot{\phi}, \ddot{\theta}, \ddot{\psi})$ through the total mass $m_{\text{tot}} = m_b + m_f + m_r$, the composite first mass moment $\vec{mr}_{\text{tot}}^{\mathcal{B}}(\delta, s_f, \beta_s)$, and the composite $3\times 3$ inertia tensor $\mathbf{I}_{\text{comp}}^{\mathcal{B}}(\delta, s_f, \beta_s)$ computed via the parallel-axis theorem:
+  </p>
+  $$\vec{mr}_{\text{tot}}^{\mathcal{B}} = m_b\vec{r}_{G_b/O_b}^{\mathcal{B}} + m_f\vec{r}_{W_f/O_b}^{\mathcal{B}} + m_r\vec{r}_{W_r/O_b}^{\mathcal{B}}$$
+  $$\mathbf{I}_{\text{comp}}^{\mathcal{B}} = \mathbf{I}_b + \sum_{i \in \{f, r\}} \left[ \mathbf{I}_i^{\mathcal{B}} + m_i\left(\|\vec{r}_{W_i/O_b}^{\mathcal{B}}\|^2\mathbf{I}_3 - \vec{r}_{W_i/O_b}^{\mathcal{B}}\vec{r}_{W_i/O_b}^{\mathcal{B}\,T}\right) \right]$$
   <p>
     Defining the 22-dimensional state vector $\vec{x} = [\vec{q}^T, \; \dot{\vec{q}}^T]^T$ (augmented by the two tire relaxation states $\alpha_f, \alpha_r$ for 24 total ODEs), the system is integrated forward at $500\text{ Hz}$ using 4th-order Runge-Kutta (RK4) by solving the $11\times 11$ symmetric positive-definite linear system at each stage:
   </p>
   $$\ddot{\vec{q}} = \mathbf{M}(\vec{q})^{-1}\vec{Q}_{\text{total}}(\vec{q}, \dot{\vec{q}}, \vec{u})$$
   <p>
-    When linearized about straight running ($\phi = \delta = \theta = \beta_s = 0$, $s_f = s_{f0}$) at constant forward speed $\dot{X} = U$ with $C_{\alpha,i} \to \infty$, the 11-DOF Lagrangian equations reduce identically to the <a href="https://alexanderallenbrown.github.io/motorcycle_model_fourth" target="_blank" rel="noopener">Fourth-Order Whipple Model</a>.
+    When linearized about straight running ($\phi = \delta = \theta = \beta_s = 0$, $s_f = s_{f0}$) on flat ground at constant forward speed $\dot{X} = U$ with $C_{\alpha,i} \to \infty$, the 11-DOF Lagrangian equations reduce identically to the <a href="https://alexanderallenbrown.github.io/motorcycle_model_fourth" target="_blank" rel="noopener">Fourth-Order Whipple Model</a>.
   </p>
 </main>
 
