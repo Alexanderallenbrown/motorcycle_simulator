@@ -91,6 +91,7 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 6px;
     }
     .doc-links {
       display: flex;
@@ -123,7 +124,7 @@
     #top-right {
       top: 10px;
       right: 10px;
-      width: 325px;
+      width: 335px;
       max-height: calc(100vh - 54px);
       overflow-y: auto;
     }
@@ -170,6 +171,28 @@
       color: #ffffff;
       font-weight: 700;
       animation: pulse-rec 1.2s infinite;
+    }
+    .plot-toggle-group {
+      display: inline-flex;
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .plot-toggle-group button {
+      border: none;
+      border-radius: 0;
+      padding: 2px 7px;
+      font-size: 10px;
+      text-transform: none;
+      letter-spacing: 0;
+      background: transparent;
+      color: var(--muted);
+    }
+    .plot-toggle-group button.active {
+      background: var(--accent);
+      color: #0b0e14;
+      font-weight: 700;
     }
     @keyframes pulse-rec {
       0%, 100% { opacity: 1; }
@@ -241,8 +264,8 @@
     }
     #whipple-plot {
       width: 100%;
-      height: 185px;
-      background: rgba(7, 11, 18, 0.85);
+      height: 272px;
+      background: rgba(7, 11, 18, 0.88);
       border: 1px solid rgba(255, 255, 255, 0.14);
       border-radius: 5px;
       display: block;
@@ -275,7 +298,7 @@
         right: 8px;
         left: 8px;
         width: calc(100vw - 16px);
-        max-height: 46vh;
+        max-height: 50vh;
         z-index: 19;
       }
       #top-left.collapsed {
@@ -448,7 +471,7 @@
 <!-- RIGHT LIVE TELEMETRY PANEL -->
 <div id="top-right" class="panel">
   <div class="panel-header">
-    <h2-title>Live Telemetry &amp; Whipple States</h2-title>
+    <h2-title>Live Telemetry &amp; Plots</h2-title>
     <button type="button" class="collapse-btn" data-target="top-right" title="Minimize/Expand Telemetry">&minus;</button>
   </div>
 
@@ -514,8 +537,14 @@
       <div class="bar-wrap"><div id="bar-br" class="bar-fill" style="background: var(--warn);"></div></div>
     </div>
 
-    <h2>Scrolling Whipple States &amp; Path Error</h2>
-    <canvas id="whipple-plot" width="300" height="185"></canvas>
+    <h2>
+      <span>Live Traces</span>
+      <span class="plot-toggle-group" id="plot-mode-btns">
+        <button type="button" data-plot="whipple" class="active">Whipple States</button>
+        <button type="button" data-plot="errors">Control Errors</button>
+      </span>
+    </h2>
+    <canvas id="whipple-plot" width="310" height="272"></canvas>
   </div>
 </div>
 
@@ -1227,20 +1256,23 @@ r_steer = 0.25
   scene.add(arrowFront, arrowRear);
 
   // =========================================================================
-  // 5. SCROLLING LIVE WHIPPLE & PATH ERROR PLOTTER
+  // 5. SCROLLING LIVE SUBPLOT RENDERER (WHIPPLE STATES vs. CONTROL ERRORS)
   // =========================================================================
-  const MAX_HISTORY = 320; // ~10.6 seconds at 30 Hz UI update
-  const traceHistory = []; // { t, phiDeg, deltaDeg, dphiDeg, ddeltaDeg, e_la, psieDeg }
+  const MAX_HISTORY = 320;
+  const traceHistory = []; // { t, phiDeg, deltaDeg, dphiDeg, ddeltaDeg, e_la, psieDeg, speedErr }
+  let plotViewMode = 'whipple'; // 'whipple' | 'errors'
 
-  function pushTraceSample(t, state, cmd) {
+  function pushTraceSample(t, state, tel, cmd) {
     const phiDeg = ((state[3] ?? 0) * 180) / Math.PI;
     const deltaDeg = ((state[6] ?? 0) * 180) / Math.PI;
     const dphiDeg = ((state[13] ?? 0) * 180) / Math.PI;
     const ddeltaDeg = ((state[16] ?? 0) * 180) / Math.PI;
     const e_la = cmd?.debug?.e_la ?? 0;
     const psieDeg = ((cmd?.debug?.psi_e ?? cmd?.debug?.psie ?? 0) * 180) / Math.PI;
+    const goalSpd = cmd?.debug?.goalSpeed ?? (tel?.speed ?? 0);
+    const speedErr = goalSpd - (tel?.speed ?? 0);
 
-    traceHistory.push({ t, phiDeg, deltaDeg, dphiDeg, ddeltaDeg, e_la, psieDeg });
+    traceHistory.push({ t, phiDeg, deltaDeg, dphiDeg, ddeltaDeg, e_la, psieDeg, speedErr });
     if (traceHistory.length > MAX_HISTORY) {
       traceHistory.shift();
     }
@@ -1256,68 +1288,76 @@ r_steer = 0.25
     ctx.fillStyle = '#070b12';
     ctx.fillRect(0, 0, W, H);
 
-    const padL = 34, padR = 8, padT = 16, padB = 14, gap = 18;
-    const subH = (H - padT - padB - gap) / 2;
+    const channels = plotViewMode === 'whipple'
+      ? [
+          { label: 'Roll φ [deg]', accessor: d => d.phiDeg, min: -45, max: 45, color: '#38bdf8' },
+          { label: 'Steer δ [deg]', accessor: d => d.deltaDeg, min: -30, max: 30, color: '#fbbf24' },
+          { label: 'Roll Rate φ̇ [deg/s]', accessor: d => d.dphiDeg, min: -90, max: 90, color: '#34d399' },
+          { label: 'Steer Rate δ̇ [deg/s]', accessor: d => d.ddeltaDeg, min: -120, max: 120, color: '#f472b6' }
+        ]
+      : [
+          { label: 'Lookahead Lateral Error e_la [m]', accessor: d => d.e_la, min: -3, max: 3, color: '#10b981' },
+          { label: 'Heading Error ψ_e [deg]', accessor: d => d.psieDeg, min: -30, max: 30, color: '#a78bfa' },
+          { label: 'Speed Error (v_goal - v) [m/s]', accessor: d => d.speedErr, min: -10, max: 10, color: '#fb7185' }
+        ];
+
+    const n = channels.length;
+    const padL = 36, padR = 8, padT = 13, padB = 6, gap = 14;
+    const totalGap = gap * (n - 1);
+    const subH = (H - padT - padB - totalGap) / n;
     const plotW = W - padL - padR;
 
-    const y1Top = padT;
-    const y2Top = padT + subH + gap;
+    for (let idx = 0; idx < n; idx++) {
+      const ch = channels[idx];
+      const yTop = padT + idx * (subH + gap);
 
-    function drawSubGrid(yTop, title, minVal, maxVal, unit) {
+      // Subplot frame
       ctx.strokeStyle = 'rgba(255,255,255,0.12)';
       ctx.lineWidth = 1;
       ctx.strokeRect(padL, yTop, plotW, subH);
 
       // Zero line
-      const yZero = yTop + subH - ((0 - minVal) / (maxVal - minVal)) * subH;
+      const yZero = yTop + subH - ((0 - ch.min) / (ch.max - ch.min)) * subH;
       ctx.strokeStyle = 'rgba(255,255,255,0.22)';
       ctx.beginPath();
       ctx.moveTo(padL, yZero);
       ctx.lineTo(padL + plotW, yZero);
       ctx.stroke();
 
+      // Axis ticks
       ctx.fillStyle = '#9fb3c8';
-      ctx.font = '9.5px monospace';
+      ctx.font = '9px monospace';
       ctx.textAlign = 'right';
-      ctx.fillText(`${maxVal}${unit}`, padL - 3, yTop + 8);
+      ctx.fillText(`${ch.max}`, padL - 3, yTop + 7);
       ctx.fillText(`0`, padL - 3, yZero + 3);
-      ctx.fillText(`${minVal}${unit}`, padL - 3, yTop + subH);
+      ctx.fillText(`${ch.min}`, padL - 3, yTop + subH);
 
+      // Subplot title + latest live value readout
+      const latestVal = traceHistory.length > 0 ? ch.accessor(traceHistory[traceHistory.length - 1]) : 0;
       ctx.textAlign = 'left';
-      ctx.fillStyle = '#cbd5e1';
+      ctx.fillStyle = ch.color;
       ctx.font = 'bold 9.5px -apple-system, sans-serif';
-      ctx.fillText(title, padL + 4, yTop - 4);
-    }
+      ctx.fillText(ch.label, padL + 3, yTop - 3);
 
-    drawSubGrid(y1Top, 'Whipple: φ (cyan) | δ (amber) | φ̇/2 (green) | δ̇/3 (pink)', -45, 45, '°');
-    drawSubGrid(y2Top, 'Path Error: e_la [m] (emerald) | ψ_e/10 [deg] (violet)', -3, 3, '');
+      ctx.textAlign = 'right';
+      ctx.font = 'bold 9.5px monospace';
+      ctx.fillText(`${latestVal >= 0 ? '+' : ''}${latestVal.toFixed(2)}`, padL + plotW - 2, yTop - 3);
 
-    if (traceHistory.length < 2) return;
-
-    function plotLine(accessor, yTop, minVal, maxVal, color, scale = 1.0) {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 1.45;
-      ctx.beginPath();
-      for (let i = 0; i < traceHistory.length; i++) {
-        const x = padL + (i / (MAX_HISTORY - 1)) * plotW;
-        const raw = accessor(traceHistory[i]) * scale;
-        const clamped = Math.max(minVal, Math.min(maxVal, raw));
-        const y = yTop + subH - ((clamped - minVal) / (maxVal - minVal)) * subH;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
+      // Time-series trace
+      if (traceHistory.length >= 2) {
+        ctx.strokeStyle = ch.color;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (let i = 0; i < traceHistory.length; i++) {
+          const x = padL + (i / (MAX_HISTORY - 1)) * plotW;
+          const val = Math.max(ch.min, Math.min(ch.max, ch.accessor(traceHistory[i])));
+          const y = yTop + subH - ((val - ch.min) / (ch.max - ch.min)) * subH;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
       }
-      ctx.stroke();
     }
-
-    // Top subplot: Whipple states
-    plotLine(d => d.phiDeg, y1Top, -45, 45, '#38bdf8', 1.0);
-    plotLine(d => d.deltaDeg, y1Top, -45, 45, '#fbbf24', 1.0);
-    plotLine(d => d.dphiDeg, y1Top, -45, 45, '#34d399', 0.5);
-    plotLine(d => d.ddeltaDeg, y1Top, -45, 45, '#f472b6', 0.33);
-
-    // Bottom subplot: Path error
-    plotLine(d => d.e_la, y2Top, -3, 3, '#10b981', 1.0);
-    plotLine(d => d.psieDeg, y2Top, -3, 3, '#a78bfa', 0.1);
   }
 
   // =========================================================================
@@ -1475,17 +1515,15 @@ r_steer = 0.25
     const H = recordCanvas.height;
     recordCtx.clearRect(0, 0, W, H);
 
-    // 1. Copy current Three.js WebGL frame
     recordCtx.drawImage(renderer.domElement, 0, 0, W, H);
 
-    // 2. Draw Telemetry HUD Panel on top-right of video frame
-    const panelW = Math.min(340, Math.round(W * 0.34));
-    const panelH = Math.min(430, H - 28);
+    const panelW = Math.min(350, Math.round(W * 0.35));
+    const panelH = Math.min(500, H - 28);
     const px = W - panelW - 14;
     const py = 14;
 
     recordCtx.save();
-    recordCtx.fillStyle = 'rgba(15, 23, 34, 0.86)';
+    recordCtx.fillStyle = 'rgba(15, 23, 34, 0.88)';
     recordCtx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
     recordCtx.lineWidth = 1.5;
     recordCtx.beginPath();
@@ -1521,10 +1559,9 @@ r_steer = 0.25
       recordCtx.font = 'bold 11.5px monospace';
       recordCtx.textAlign = 'right';
       recordCtx.fillText(val, px + panelW - 12, curY);
-      curY += 19;
+      curY += 18;
     }
 
-    // Steer Torque Center-Zero Bar
     const tauSteer = cmd.tauSteer ?? 0;
     const maxTau = rider?.params?.maxSteerTorque || 65.0;
     const tauFrac = Math.min(0.5, (Math.abs(tauSteer) / maxTau) * 0.5);
@@ -1547,9 +1584,8 @@ r_steer = 0.25
     }
     recordCtx.fillStyle = '#ffffff';
     recordCtx.fillRect(barX + barW * 0.5 - 1, curY - 1, 2, 8);
-    curY += 16;
+    curY += 15;
 
-    // Throttle & Front Brake Bars
     const actBars = [
       ['Throttle', cmd.throttle ?? 0, '#34d399'],
       ['Front Brake', cmd.brakeF ?? 0, '#f87171']
@@ -1564,13 +1600,12 @@ r_steer = 0.25
       recordCtx.fillRect(barX, curY, barW, 5);
       recordCtx.fillStyle = col;
       recordCtx.fillRect(barX, curY, barW * Math.max(0, Math.min(1, frac)), 5);
-      curY += 14;
+      curY += 13;
     }
 
-    // Blit live scrolling Whipple & Path Error canvas into HUD
     const plotCanvas = document.getElementById('whipple-plot');
     const remH = py + panelH - curY - 10;
-    if (plotCanvas && remH > 60) {
+    if (plotCanvas && remH > 80) {
       recordCtx.drawImage(plotCanvas, barX, curY, barW, remH);
     }
 
@@ -1716,7 +1751,7 @@ r_steer = 0.25
     lastFrameTime = performance.now();
 
     placeBikeAtTrackStart(14.0);
-    pushTraceSample(0.0, bike.state, lastRiderCmd);
+    pushTraceSample(0.0, bike.state, bike.telemetry, lastRiderCmd);
 
     updateVisuals(bike.telemetry, lastRiderCmd);
     renderer.render(scene, camera);
@@ -1975,7 +2010,7 @@ r_steer = 0.25
         }
       }
 
-      pushTraceSample(simTime, bike.state, lastRiderCmd);
+      pushTraceSample(simTime, bike.state, bike.telemetry, lastRiderCmd);
       updateVisuals(bike.telemetry, lastRiderCmd);
     } else if (cameraMode === 'orbit') {
       controls.update();
@@ -2007,7 +2042,16 @@ r_steer = 0.25
     };
   });
 
-  // Auto-collapse panels on mobile screens so the 3D scene isn't crowded
+  // Toggle between Whipple States (4 subplots) and Control Errors (3 subplots)
+  document.querySelectorAll('#plot-mode-btns button').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('#plot-mode-btns button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      plotViewMode = btn.dataset.plot;
+      renderWhipplePlot();
+    };
+  });
+
   if (window.innerWidth <= 768) {
     setPanelCollapsed('top-left', true);
     setPanelCollapsed('top-right', true);
