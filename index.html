@@ -6,7 +6,7 @@
   <title>ISO 8855 11-DOF Motorcycle Dynamics Simulator</title>
   <style>
     :root {
-      --panel-bg: rgba(15, 23, 34, 0.86);
+      --panel-bg: rgba(15, 23, 34, 0.88);
       --panel-border: rgba(255, 255, 255, 0.16);
       --text: #f0f4f8;
       --muted: #9fb3c8;
@@ -90,7 +90,7 @@
     #top-right {
       top: 12px;
       right: 12px;
-      width: 285px;
+      width: 295px;
     }
     #bottom-bar {
       bottom: 12px;
@@ -127,6 +127,17 @@
       font-weight: 700;
       border-color: var(--accent);
     }
+    button.recording {
+      background: #dc2626;
+      border-color: #f87171;
+      color: #ffffff;
+      font-weight: 700;
+      animation: pulse-rec 1.2s infinite;
+    }
+    @keyframes pulse-rec {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.72; }
+    }
     input[type="file"] { display: none; }
     .telemetry-grid {
       display: grid;
@@ -151,8 +162,9 @@
       font-weight: 600;
     }
     .bar-wrap {
+      position: relative;
       width: 100%;
-      height: 6px;
+      height: 7px;
       background: rgba(255,255,255,0.12);
       border-radius: 3px;
       overflow: hidden;
@@ -161,7 +173,33 @@
     .bar-fill {
       height: 100%;
       width: 0%;
-      transition: width 0.05s linear;
+      transition: width 0.04s linear;
+    }
+    .center-tick {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: rgba(255, 255, 255, 0.75);
+      transform: translateX(-50%);
+      z-index: 2;
+    }
+    .steer-fill-left {
+      position: absolute;
+      right: 50%;
+      top: 0;
+      bottom: 0;
+      width: 0%;
+      background: var(--accent);
+    }
+    .steer-fill-right {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 0%;
+      background: var(--warn);
     }
     .checkbox-row {
       display: flex;
@@ -174,6 +212,52 @@
       font-size: 11px;
       color: var(--muted);
       margin-top: 4px;
+    }
+    /* Eigenvalue Sweep Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(7, 11, 18, 0.76);
+      backdrop-filter: blur(6px);
+      z-index: 100;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .modal-backdrop.open {
+      display: flex;
+    }
+    .modal-card {
+      background: #0f172a;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 10px;
+      width: min(940px, 96vw);
+      max-height: 92vh;
+      overflow-y: auto;
+      padding: 16px 20px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.65);
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid rgba(255,255,255,0.12);
+      padding-bottom: 8px;
+      margin-bottom: 12px;
+    }
+    .modal-header h3 {
+      margin: 0;
+      font-size: 15px;
+      color: var(--accent);
+    }
+    #eig-canvas {
+      width: 100%;
+      height: 390px;
+      background: #090d16;
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 6px;
+      display: block;
     }
   </style>
   <script type="importmap">
@@ -201,11 +285,12 @@
     <a class="doc-badge" href="https://alexanderallenbrown.github.io/motorcycle_model_fourth" target="_blank" rel="noopener">4th-Order Whipple</a>
   </div>
 
-  <h2>Simulation Control</h2>
+  <h2>Simulation &amp; Capture</h2>
   <div class="btn-row">
     <button id="btn-run" class="active">Run</button>
     <button id="btn-pause">Pause</button>
     <button id="btn-reset">Reset</button>
+    <button id="btn-rec">Record Video</button>
     <button id="btn-csv">Download CSV (<span id="csv-count">0</span>)</button>
   </div>
 
@@ -233,7 +318,7 @@
   <div class="btn-row">
     <label class="file-btn">Upload Bike .txt<input type="file" id="file-bike" accept=".txt" /></label>
     <button id="dl-bike">Sample Bike .txt</button>
-    <button id="btn-eig">Export Eigenvalues</button>
+    <button id="btn-eig">Eigenvalue Sweep</button>
   </div>
   <div class="status-pill" id="bike-status">Loading default_motorcycle.txt...</div>
 
@@ -304,6 +389,15 @@
 
   <div style="margin-top: 8px;">
     <div style="display:flex; justify-content:space-between; font-size:11px;">
+      <span>Rider Steer Torque (&larr; L | R &rarr;)</span><span id="lbl-steer-tau">0.0 N&middot;m</span>
+    </div>
+    <div class="bar-wrap">
+      <div class="center-tick"></div>
+      <div id="bar-steer-l" class="steer-fill-left"></div>
+      <div id="bar-steer-r" class="steer-fill-right"></div>
+    </div>
+
+    <div style="display:flex; justify-content:space-between; font-size:11px; margin-top:6px;">
       <span>Throttle</span><span id="lbl-th">0%</span>
     </div>
     <div class="bar-wrap"><div id="bar-th" class="bar-fill" style="background: var(--good);"></div></div>
@@ -325,6 +419,24 @@
   <span>Physics: <strong>500 Hz</strong> (RK4 11x11)</span>
   <span>Rider LQR: <strong>100 Hz</strong></span>
   <span>Coords: <strong>ISO 8855 (+X Fwd, +Y Left, +Z Up)</strong></span>
+</div>
+
+<!-- EIGENVALUE SWEEP MODAL -->
+<div id="eig-modal" class="modal-backdrop">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3>11-DOF Linearized Motorcycle Eigenvalue Sweep (2 &ndash; 35 m/s)</h3>
+      <div class="btn-row" style="margin:0;">
+        <button id="btn-eig-dl" class="active">Download Raw CSV</button>
+        <button id="btn-eig-close">Close</button>
+      </div>
+    </div>
+    <canvas id="eig-canvas" width="900" height="390"></canvas>
+    <div style="font-size: 11.5px; color: var(--muted); margin-top: 8px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+      <span>Left: Growth/Decay Rate <strong>Re(&lambda;) [1/s]</strong> (Values &lt; 0 are asymptotically stable).</span>
+      <span>Right: Damped Modal Frequency <strong>Im(&lambda;)/(2&pi;) [Hz]</strong> (Weave, Wobble/Caster, Suspension modes).</span>
+    </div>
+  </div>
 </div>
 
 <script type="module">
@@ -624,7 +736,7 @@ r_steer = 0.25
   scene.fog = new THREE.FogExp2(0xc7e4ff, 0.0014);
 
   const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 1500);
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -636,9 +748,9 @@ r_steer = 0.25
   controls.dampingFactor = 0.08;
 
   // Persistent Chase Camera Orbit State (relative to bike heading & position)
-  let chaseYawOffset = 0.0;    // [rad] 0 = directly behind bike, +/- = oblique side orbit
-  let chasePitch = 0.34;       // [rad] elevation angle above horizontal
-  let chaseDistance = 5.4;     // [m] distance from bike
+  let chaseYawOffset = 0.0;
+  let chasePitch = 0.34;
+  let chaseDistance = 5.4;
   let isPointerDragging = false;
   let lastPointerX = 0;
   let lastPointerY = 0;
@@ -785,22 +897,18 @@ r_steer = 0.25
   function buildDetailedWheel(majorR, crownR, tireMat, rimMat, rotorMat, isFront) {
     const wheelGroup = new THREE.Group();
 
-    // Toroidal tire carcass
     const tire = new THREE.Mesh(new THREE.TorusGeometry(majorR, crownR, 18, 36), tireMat);
     tire.castShadow = true;
     wheelGroup.add(tire);
 
-    // Cast alloy rim barrel
     const rimRadius = majorR - crownR * 0.45;
     const rim = new THREE.Mesh(new THREE.TorusGeometry(rimRadius, 0.022, 12, 32), rimMat);
     wheelGroup.add(rim);
 
-    // Hub
     const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.14, 16), rimMat);
     hub.rotation.x = Math.PI / 2;
     wheelGroup.add(hub);
 
-    // 5 split Y-spokes
     for (let k = 0; k < 5; k++) {
       const ang = (k * 2 * Math.PI) / 5;
       const spoke = new THREE.Mesh(new THREE.BoxGeometry(rimRadius * 0.92, 0.018, 0.016), rimMat);
@@ -809,7 +917,6 @@ r_steer = 0.25
       wheelGroup.add(spoke);
     }
 
-    // Brake rotors (dual front, single rear)
     const rotorSides = isFront ? [-0.068, 0.068] : [-0.075];
     const rotorR = isFront ? rimRadius * 0.82 : rimRadius * 0.65;
     for (const zOff of rotorSides) {
@@ -824,7 +931,6 @@ r_steer = 0.25
   const bikeRoot = new THREE.Group();
   scene.add(bikeRoot);
 
-  // Materials
   const bodyPaintMat = new THREE.MeshStandardMaterial({ color: 0xe11d48, metalness: 0.55, roughness: 0.22 });
   const carbonMat    = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.25, roughness: 0.55 });
   const engineMat    = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.65, roughness: 0.38 });
@@ -835,7 +941,7 @@ r_steer = 0.25
   const taillightMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 1.6 });
   const visorMat     = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.92, roughness: 0.08 });
 
-  // Sculpted Fuel Tank
+  // Sculpted Fuel Tank & Shrouds
   const tankGroup = new THREE.Group();
   tankGroup.position.set(0.56, 0.54, 0);
   const tankMain = new THREE.Mesh(new THREE.SphereGeometry(0.24, 20, 16), bodyPaintMat);
@@ -843,7 +949,6 @@ r_steer = 0.25
   tankMain.rotation.z = -0.18;
   tankMain.castShadow = true;
   tankGroup.add(tankMain);
-  // Tank side radiator shrouds
   for (const side of [-1, 1]) {
     const shroud = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.03), bodyPaintMat);
     shroud.position.set(0.18, -0.06, side * 0.17);
@@ -853,7 +958,7 @@ r_steer = 0.25
   }
   bikeRoot.add(tankGroup);
 
-  // Engine Block, Cylinder Bank & Belly Pan
+  // Engine Block, Cylinder Bank, Radiator & Belly Pan
   const crankcase = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.26, 0.28), engineMat);
   crankcase.position.set(0.38, 0.18, 0);
   crankcase.castShadow = true;
@@ -911,7 +1016,7 @@ r_steer = 0.25
   muffler.rotation.y = -0.12;
   bikeRoot.add(muffler);
 
-  // Tucked Sport-Street Rider (Torso, Arms, Legs, Helmet & Visor)
+  // Tucked Sport-Street Rider
   const riderGroup = new THREE.Group();
   const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.38, 10, 14), carbonMat);
   torso.position.set(0.32, 0.68, 0);
@@ -935,13 +1040,11 @@ r_steer = 0.25
   riderGroup.add(visor);
 
   for (const side of [-1, 1]) {
-    // Upper + lower arms reaching handlebars
     const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.34, 6, 10), carbonMat);
     arm.position.set(0.62, 0.72, side * 0.22);
     arm.rotation.set(side * 0.25, 0, -1.05);
     riderGroup.add(arm);
 
-    // Thighs & shins tucked to rearsets
     const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.30, 6, 10), carbonMat);
     thigh.position.set(0.24, 0.38, side * 0.16);
     thigh.rotation.z = -1.15;
@@ -970,7 +1073,7 @@ r_steer = 0.25
   rearWheelMesh.position.set(-0.55, -0.09, 0);
   swingarmPivot.add(rearWheelMesh);
 
-  // Front Steered Assembly (Triple Clamps, Headlight Cowl, USD Gold Forks, Front Wheel)
+  // Front Steered Assembly
   const steerHeadGroup = new THREE.Group();
   steerHeadGroup.position.set(0.92, 0.62, 0);
   bikeRoot.add(steerHeadGroup);
@@ -978,7 +1081,6 @@ r_steer = 0.25
   const forkGroup = new THREE.Group();
   steerHeadGroup.add(forkGroup);
 
-  // Triple clamps
   for (const yClamp of [0.02, -0.14]) {
     const clamp = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.025, 0.22), engineMat);
     clamp.position.set(0.03, yClamp, 0);
@@ -986,7 +1088,6 @@ r_steer = 0.25
     forkGroup.add(clamp);
   }
 
-  // Streetfighter LED Headlight Mask & Flyscreen
   const headlightMask = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.18, 0.22), bodyPaintMat);
   headlightMask.position.set(0.14, -0.08, 0);
   headlightMask.rotation.z = 0.35;
@@ -998,13 +1099,11 @@ r_steer = 0.25
   headlightLens.rotation.z = 0.35;
   forkGroup.add(headlightLens);
 
-  // Tapered Fatbar Handlebar & Grips
   const handlebar = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.72, 12), engineMat);
   handlebar.position.set(-0.02, 0.06, 0);
   handlebar.rotation.x = Math.PI / 2;
   forkGroup.add(handlebar);
 
-  // Dual Inverted (USD) Gold Fork Tubes & Lower Sliders
   for (const side of [-1, 1]) {
     const upperGoldTube = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.44, 14), goldForkMat);
     upperGoldTube.position.set(0.12, -0.20, side * 0.095);
@@ -1022,7 +1121,6 @@ r_steer = 0.25
   frontWheelMesh.position.set(0.31, -0.62, 0);
   forkGroup.add(frontWheelMesh);
 
-  // Pure Pursuit Lookahead Sphere & Tire Force Arrows
   const targetMarker = new THREE.Mesh(
     new THREE.SphereGeometry(0.22, 16, 16),
     new THREE.MeshBasicMaterial({ color: 0x10b981 })
@@ -1034,7 +1132,205 @@ r_steer = 0.25
   scene.add(arrowFront, arrowRear);
 
   // =========================================================================
-  // 5. ASYNC INITIALIZATION FROM REPO .TXT FILES + SIMULATION LOOP
+  // 5. EIGENVALUE SWEEP PLOTTER & VIDEO RECORDER (ME377 STYLE)
+  // =========================================================================
+  let lastEigenCSV = '';
+
+  function renderEigenvaluePlot(csvText) {
+    const lines = csvText.trim().split(/\r?\n/);
+    if (lines.length < 2) return;
+
+    const speeds = [];
+    const realGrid = []; // [speedIdx][eigIdx]
+    const freqGrid = []; // [speedIdx][eigIdx]
+
+    for (let i = 1; i < lines.length; i++) {
+      const cols = lines[i].split(',').map(Number);
+      if (cols.length < 3 || cols.some(Number.isNaN)) continue;
+      speeds.push(cols[0]);
+      const reals = [];
+      const freqs = [];
+      for (let c = 1; c + 1 < cols.length; c += 2) {
+        reals.push(cols[c]);
+        freqs.push(Math.abs(cols[c + 1]) / (2 * Math.PI));
+      }
+      realGrid.push(reals);
+      freqGrid.push(freqs);
+    }
+
+    const canvas = document.getElementById('eig-canvas');
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width;
+    const H = canvas.height;
+    ctx.clearRect(0, 0, W, H);
+
+    // Background
+    ctx.fillStyle = '#090d16';
+    ctx.fillRect(0, 0, W, H);
+
+    const pad = { top: 34, bottom: 44, left: 56, right: 20, gap: 58 };
+    const panelW = (W - pad.left - pad.right - pad.gap) / 2;
+    const panelH = H - pad.top - pad.bottom;
+
+    const vMin = Math.min(...speeds);
+    const vMax = Math.max(...speeds);
+    const reMin = -18, reMax = 6;
+    const fMin = 0, fMax = 14;
+
+    const palette = ['#38bdf8', '#f59e0b', '#34d399', '#f43f5e', '#a78bfa', '#fb923c', '#2dd4bf', '#e879f9'];
+
+    function drawAxes(x0, y0, w, h, title, yLabel, yMin, yMax, zeroLine = false) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x0, y0, w, h);
+
+      // Title
+      ctx.fillStyle = '#f0f4f8';
+      ctx.font = 'bold 12px -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(title, x0 + w / 2, y0 - 12);
+
+      // X-axis ticks (Speed)
+      ctx.font = '11px monospace';
+      ctx.fillStyle = '#9fb3c8';
+      for (let v = Math.ceil(vMin / 5) * 5; v <= vMax; v += 5) {
+        const px = x0 + ((v - vMin) / Math.max(1e-4, vMax - vMin)) * w;
+        ctx.beginPath();
+        ctx.moveTo(px, y0);
+        ctx.lineTo(px, y0 + h);
+        ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+        ctx.stroke();
+        ctx.fillText(`${v}`, px, y0 + h + 16);
+      }
+      ctx.fillText('Forward Speed v [m/s]', x0 + w / 2, y0 + h + 34);
+
+      // Y-axis ticks
+      const step = (yMax - yMin) / 6;
+      ctx.textAlign = 'right';
+      for (let k = 0; k <= 6; k++) {
+        const val = yMin + k * step;
+        const py = y0 + h - ((val - yMin) / (yMax - yMin)) * h;
+        ctx.beginPath();
+        ctx.moveTo(x0, py);
+        ctx.lineTo(x0 + w, py);
+        ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+        ctx.stroke();
+        ctx.fillText(val.toFixed(1), x0 - 6, py + 4);
+      }
+
+      // Rotated Y-axis label
+      ctx.save();
+      ctx.translate(x0 - 40, y0 + h / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillText(yLabel, 0, 0);
+      ctx.restore();
+
+      // Stability boundary Re(lambda) = 0
+      if (zeroLine && yMin < 0 && yMax > 0) {
+        const py0 = y0 + h - ((0 - yMin) / (yMax - yMin)) * h;
+        ctx.save();
+        ctx.setLineDash([5, 4]);
+        ctx.strokeStyle = '#f87171';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(x0, py0);
+        ctx.lineTo(x0 + w, py0);
+        ctx.stroke();
+        ctx.fillStyle = '#f87171';
+        ctx.textAlign = 'left';
+        ctx.fillText('Stability Boundary Re(λ) = 0', x0 + 6, py0 - 5);
+        ctx.restore();
+      }
+    }
+
+    const leftX = pad.left;
+    const rightX = pad.left + panelW + pad.gap;
+    drawAxes(leftX, pad.top, panelW, panelH, 'Modal Growth / Decay Rate vs. Speed', 'Re(λ) [1/s]', reMin, reMax, true);
+    drawAxes(rightX, pad.top, panelW, panelH, 'Damped Natural Frequency vs. Speed', 'Im(λ)/(2π) [Hz]', fMin, fMax, false);
+
+    // Plot eigenvalue branches (filtering out ultra-fast tire relaxation roots < -25 1/s)
+    const numCols = realGrid[0]?.length ?? 0;
+    for (let sIdx = 0; sIdx < speeds.length; sIdx++) {
+      const pxL = leftX + ((speeds[sIdx] - vMin) / Math.max(1e-4, vMax - vMin)) * panelW;
+      const pxR = rightX + ((speeds[sIdx] - vMin) / Math.max(1e-4, vMax - vMin)) * panelW;
+
+      for (let eIdx = 0; eIdx < numCols; eIdx++) {
+        const re = realGrid[sIdx][eIdx];
+        const fq = freqGrid[sIdx][eIdx];
+        if (re < reMin || re > reMax) continue;
+
+        const color = palette[eIdx % palette.length];
+        const pyL = pad.top + panelH - ((re - reMin) / (reMax - reMin)) * panelH;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(pxL, pyL, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (fq >= fMin && fq <= fMax && fq > 0.02) {
+          const pyR = pad.top + panelH - ((fq - fMin) / (fMax - fMin)) * panelH;
+          ctx.beginPath();
+          ctx.arc(pxR, pyR, 2.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+  }
+
+  // Video Recording Controller (MediaRecorder on WebGL Canvas)
+  let mediaRecorder = null;
+  let recordedChunks = [];
+  let isRecording = false;
+
+  function toggleVideoRecording() {
+    const btnRec = document.getElementById('btn-rec');
+    if (!isRecording) {
+      try {
+        const stream = renderer.domElement.captureStream(60);
+        const mimeTypes = [
+          'video/webm;codecs=vp9',
+          'video/webm;codecs=vp8',
+          'video/webm'
+        ];
+        const mimeType = mimeTypes.find(t => MediaRecorder.isTypeSupported(t)) || '';
+        mediaRecorder = mimeType
+          ? new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 6000000 })
+          : new MediaRecorder(stream);
+
+        recordedChunks = [];
+        mediaRecorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+        };
+        mediaRecorder.onstop = () => {
+          const blob = new Blob(recordedChunks, { type: 'video/webm' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `motorcycle_11dof_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.webm`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 5000);
+        };
+
+        mediaRecorder.start(200);
+        isRecording = true;
+        btnRec.textContent = 'Stop & Save Video';
+        btnRec.classList.add('recording');
+      } catch (err) {
+        alert('Video recording is not supported in this browser: ' + err.message);
+      }
+    } else {
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+        mediaRecorder.stop();
+      }
+      isRecording = false;
+      btnRec.textContent = 'Record Video';
+      btnRec.classList.remove('recording');
+    }
+  }
+
+  // =========================================================================
+  // 6. ASYNC INITIALIZATION FROM REPO .TXT FILES + SIMULATION LOOP
   // =========================================================================
   let activeBikeTxt = FALLBACK_BIKE_TXT;
   let activeRoadTxt = '';
@@ -1058,7 +1354,6 @@ r_steer = 0.25
     bike.reset(14.0);
     if (rider.reset) rider.reset();
 
-    // 0.35s equilibrium sag & balance settle
     for (let i = 0; i < 175; i++) {
       const phi = bike.state[3];
       const pRate = bike.state[12];
@@ -1127,11 +1422,9 @@ r_steer = 0.25
     forkGroup.rotation.y = delta;
     frontWheelMesh.position.y = -0.62 + sf;
 
-    // Spin wheels visually according to wheel spin coordinates
     frontWheelMesh.rotation.z = -(theta_f || 0);
     rearWheelMesh.rotation.z = -(theta_r || 0);
 
-    // Keep sky dome centered on camera
     skyDome.position.copy(camera.position);
 
     const showLA = document.getElementById('chk-lookahead').checked;
@@ -1141,8 +1434,7 @@ r_steer = 0.25
       targetMarker.position.set(cmd.debug.targetX, targetRoadZ + 0.25, -cmd.debug.targetY);
     }
 
-    // Rotate tire-frame forces (Fx, Fy) by vehicle yaw psi into ISO inertial coordinates,
-    // then map to Three.js (X_three = X_iso, Y_three = Z_iso, Z_three = -Y_iso).
+    // Rotate tire-frame forces (Fx, Fy) by vehicle yaw psi into ISO inertial coordinates
     const showForces = document.getElementById('chk-forces').checked;
     const lateralOnly = document.getElementById('chk-lateral-only').checked;
     arrowFront.visible = showForces;
@@ -1152,7 +1444,6 @@ r_steer = 0.25
       const cosPsi = Math.cos(psi);
       const sinPsi = Math.sin(psi);
 
-      // Front Tire Force Vector
       const fFx = lateralOnly ? 0.0 : (tel.Fx_f || 0);
       const fFy = tel.Fy_f || 0;
       const fFz = lateralOnly ? 0.0 : (tel.Fz_f || 0);
@@ -1173,7 +1464,6 @@ r_steer = 0.25
         arrowFront.visible = false;
       }
 
-      // Rear Tire Force Vector
       const rFx = lateralOnly ? 0.0 : (tel.Fx_r || 0);
       const rFy = tel.Fy_r || 0;
       const rFz = lateralOnly ? 0.0 : (tel.Fz_r || 0);
@@ -1222,6 +1512,19 @@ r_steer = 0.25
     } else {
       controls.enabled = true;
       controls.update();
+    }
+
+    // Center-zero rider handlebar torque bar (ISO 8855: +tauSteer = Left, -tauSteer = Right)
+    const tauSteer = cmd.tauSteer ?? 0;
+    const maxTau = rider?.params?.maxSteerTorque || 65.0;
+    const tauPct = Math.min(50, (Math.abs(tauSteer) / maxTau) * 50);
+    document.getElementById('lbl-steer-tau').textContent = `${tauSteer >= 0 ? '+' : ''}${tauSteer.toFixed(1)} N·m`;
+    if (tauSteer >= 0) {
+      document.getElementById('bar-steer-l').style.width = `${tauPct}%`;
+      document.getElementById('bar-steer-r').style.width = '0%';
+    } else {
+      document.getElementById('bar-steer-l').style.width = '0%';
+      document.getElementById('bar-steer-r').style.width = `${tauPct}%`;
     }
 
     document.getElementById('tel-time').textContent = `${simTime.toFixed(2)}s | ${(cmd.debug?.station ?? 0).toFixed(1)}m`;
@@ -1293,11 +1596,20 @@ r_steer = 0.25
   }
 
   // =========================================================================
-  // 6. UI EVENT HANDLERS
+  // 7. UI EVENT HANDLERS
   // =========================================================================
-  document.getElementById('btn-run').onclick = () => { running = true; };
-  document.getElementById('btn-pause').onclick = () => { running = false; };
+  document.getElementById('btn-run').onclick = () => {
+    running = true;
+    document.getElementById('btn-run').classList.add('active');
+    document.getElementById('btn-pause').classList.remove('active');
+  };
+  document.getElementById('btn-pause').onclick = () => {
+    running = false;
+    document.getElementById('btn-pause').classList.add('active');
+    document.getElementById('btn-run').classList.remove('active');
+  };
   document.getElementById('btn-reset').onclick = resetSimulation;
+  document.getElementById('btn-rec').onclick = toggleVideoRecording;
 
   document.querySelectorAll('#speed-btns button').forEach(btn => {
     btn.onclick = () => {
@@ -1335,15 +1647,37 @@ r_steer = 0.25
   document.getElementById('dl-rider').onclick = () => triggerDownload('default_rider_lqr.txt', activeRiderTxt);
   document.getElementById('dl-road').onclick = () => triggerDownload('default_road.txt', activeRoadTxt);
 
+  // Eigenvalue Sweep Pop-Up + Raw CSV Export
+  const eigModal = document.getElementById('eig-modal');
+  let wasRunningBeforeModal = true;
+
   document.getElementById('btn-eig').onclick = () => {
     if (!bike || !rider) return;
-    const wasRunning = running;
+    wasRunningBeforeModal = running;
     running = false;
     const bench = new VehicleBenchmark(bike, rider);
-    const csv = bench.exportEigenvalueSweepCSV(2.0, 35.0, 1.0);
-    triggerDownload('motorcycle_11dof_eigenvalues.csv', csv);
+    lastEigenCSV = bench.exportEigenvalueSweepCSV(2.0, 35.0, 1.0);
+    renderEigenvaluePlot(lastEigenCSV);
+    eigModal.classList.add('open');
     resetSimulation();
-    running = wasRunning;
+  };
+
+  document.getElementById('btn-eig-dl').onclick = () => {
+    if (lastEigenCSV) {
+      triggerDownload('motorcycle_11dof_eigenvalues.csv', lastEigenCSV);
+    }
+  };
+
+  document.getElementById('btn-eig-close').onclick = () => {
+    eigModal.classList.remove('open');
+    running = wasRunningBeforeModal;
+  };
+
+  eigModal.onclick = (e) => {
+    if (e.target === eigModal) {
+      eigModal.classList.remove('open');
+      running = wasRunningBeforeModal;
+    }
   };
 
   document.getElementById('btn-csv').onclick = () => {
