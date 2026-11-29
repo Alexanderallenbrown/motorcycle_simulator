@@ -218,7 +218,7 @@
     <button data-speed="5">5.0x</button>
   </div>
 
-  <div style="font-size: 11px; color: var(--muted); margin: 4px 0;">Camera View</div>
+  <div style="font-size: 11px; color: var(--muted); margin: 4px 0;">Camera View (Drag to Orbit)</div>
   <div class="btn-row" id="cam-btns">
     <button data-cam="chase" class="active">Chase</button>
     <button data-cam="rider">Rider POV</button>
@@ -260,6 +260,7 @@
   <h2>Viewport Aids</h2>
   <label class="checkbox-row"><input type="checkbox" id="chk-lookahead" checked /> Show Pure Pursuit Target</label>
   <label class="checkbox-row"><input type="checkbox" id="chk-forces" checked /> Show Tire Force Vectors</label>
+  <label class="checkbox-row"><input type="checkbox" id="chk-lateral-only" checked /> Lateral Tire Forces Only (Fy)</label>
   <label class="checkbox-row"><input type="checkbox" id="chk-loop" checked /> Loop Track Continuously</label>
 </div>
 
@@ -393,6 +394,8 @@ vMinSchedule = 2.0
 vMaxSchedule = 55.0
 vStep = 1.5
 maxSteerTorque = 65.0
+refFilterTau = 0.08
+steerTorqueTau = 0.025
 kpSpeed = 2.4
 kiSpeed = 0.45
 brakeBiasUpright = 0.72
@@ -401,13 +404,13 @@ maxLeanRefDeg = 42.0
 gripMargin = 0.90
 
 [LQR_WEIGHTS]
-q_phi = 180.0
-q_delta = 15.0
-q_dphi = 12.0
-q_ddelta = 2.5
+q_phi = 45.0
+q_delta = 4.0
+q_dphi = 5.0
+q_ddelta = 0.6
 q_psie = 45.0
-q_ela = 22.0
-r_steer = 0.15
+q_ela = 35.0
+r_steer = 0.25
 
 [SPEED_PROFILE]
 # station [m], goal_speed [m/s], offset [m] (+Y is left)
@@ -505,11 +508,9 @@ r_steer = 0.15
     canvas.height = 512;
     const ctx = canvas.getContext('2d');
 
-    // Base dark aggregate asphalt
     ctx.fillStyle = '#262b33';
     ctx.fillRect(0, 0, 512, 512);
 
-    // Fine mineral speckle grain
     for (let i = 0; i < 24000; i++) {
       const x = Math.random() * 512;
       const y = Math.random() * 512;
@@ -518,7 +519,6 @@ r_steer = 0.15
       ctx.fillRect(x, y, 2, 2);
     }
 
-    // Subtle tire wear tracks in left/right lanes
     const wearGradL = ctx.createLinearGradient(110, 0, 210, 0);
     wearGradL.addColorStop(0, 'rgba(15,18,22,0)');
     wearGradL.addColorStop(0.5, 'rgba(15,18,22,0.22)');
@@ -533,12 +533,10 @@ r_steer = 0.15
     ctx.fillStyle = wearGradR;
     ctx.fillRect(302, 0, 100, 512);
 
-    // Crisp white outer shoulder lines
     ctx.fillStyle = 'rgba(241, 245, 249, 0.88)';
     ctx.fillRect(18, 0, 10, 512);
     ctx.fillRect(484, 0, 10, 512);
 
-    // Dashed yellow centerline stripe
     ctx.fillStyle = 'rgba(250, 204, 21, 0.90)';
     ctx.fillRect(252, 32, 8, 192);
     ctx.fillRect(252, 288, 8, 192);
@@ -560,7 +558,6 @@ r_steer = 0.15
     ctx.fillStyle = '#36682c';
     ctx.fillRect(0, 0, 512, 512);
 
-    // Multi-tone organic grass blades and turf patches
     const greens = ['#2b5622', '#3f7833', '#4b873b', '#2f5e25', '#559241'];
     for (let i = 0; i < 28000; i++) {
       const x = Math.random() * 512;
@@ -630,19 +627,52 @@ r_steer = 0.15
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
   container.appendChild(renderer.domElement);
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+
+  // Persistent Chase Camera Orbit State (relative to bike heading & position)
+  let chaseYawOffset = 0.0;    // [rad] 0 = directly behind bike, +/- = oblique side orbit
+  let chasePitch = 0.34;       // [rad] elevation angle above horizontal
+  let chaseDistance = 5.4;     // [m] distance from bike
+  let isPointerDragging = false;
+  let lastPointerX = 0;
+  let lastPointerY = 0;
+
+  renderer.domElement.addEventListener('pointerdown', (e) => {
+    isPointerDragging = true;
+    lastPointerX = e.clientX;
+    lastPointerY = e.clientY;
+  });
+  window.addEventListener('pointerup', () => {
+    isPointerDragging = false;
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!isPointerDragging || cameraMode !== 'chase') return;
+    const dx = e.clientX - lastPointerX;
+    const dy = e.clientY - lastPointerY;
+    lastPointerX = e.clientX;
+    lastPointerY = e.clientY;
+    chaseYawOffset -= dx * 0.0065;
+    chasePitch = Math.max(0.05, Math.min(1.35, chasePitch + dy * 0.0055));
+  });
+  renderer.domElement.addEventListener('wheel', (e) => {
+    if (cameraMode !== 'chase') return;
+    chaseDistance = Math.max(2.2, Math.min(18.0, chaseDistance + e.deltaY * 0.004));
+  }, { passive: true });
 
   // Sky Dome & Natural Daylight Lighting
   const skyDome = createSkyDome();
   scene.add(skyDome);
 
-  const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x2f5e25, 0.85);
+  const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x2f5e25, 0.9);
   scene.add(hemiLight);
 
-  const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
+  const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.45);
   dirLight.position.set(60, 110, 45);
   dirLight.castShadow = true;
   scene.add(dirLight);
@@ -695,12 +725,10 @@ r_steer = 0.15
 
       const vCoord = (p.station ?? i * 5.0) / 8.0;
 
-      // Asphalt ribbon vertices & UVs
       roadVerts.push(p.X + nx * halfRoadWidth, p.Z + 0.015, -(p.Y + ny * halfRoadWidth));
       roadVerts.push(p.X - nx * halfRoadWidth, p.Z + 0.015, -(p.Y - ny * halfRoadWidth));
       roadUVs.push(0.0, vCoord, 1.0, vCoord);
 
-      // Flanking green grass shoulders (left & right of road)
       grassVerts.push(p.X + nx * (halfRoadWidth + vergeWidth), p.Z - 0.005, -(p.Y + ny * (halfRoadWidth + vergeWidth)));
       grassVerts.push(p.X + nx * halfRoadWidth, p.Z - 0.005, -(p.Y + ny * halfRoadWidth));
       grassVerts.push(p.X - nx * halfRoadWidth, p.Z - 0.005, -(p.Y - ny * halfRoadWidth));
@@ -714,9 +742,7 @@ r_steer = 0.15
 
       const g0 = i * 4, g1 = i * 4 + 1, g2 = i * 4 + 2, g3 = i * 4 + 3;
       const gn0 = (i + 1) * 4, gn1 = (i + 1) * 4 + 1, gn2 = (i + 1) * 4 + 2, gn3 = (i + 1) * 4 + 3;
-      // Left grass verge
       grassIndices.push(g0, g1, gn0, g1, gn1, gn0);
-      // Right grass verge
       grassIndices.push(g2, g3, gn2, g3, gn3, gn2);
     }
 
@@ -753,37 +779,198 @@ r_steer = 0.15
     scene.add(roadGroup);
   }
 
-  // Articulated 3D Motorcycle Hierarchy
+  // =========================================================================
+  // 4. DETAILED MODERN STREETFIGHTER / NAKED MOTORCYCLE & RIDER MODEL
+  // =========================================================================
+  function buildDetailedWheel(majorR, crownR, tireMat, rimMat, rotorMat, isFront) {
+    const wheelGroup = new THREE.Group();
+
+    // Toroidal tire carcass
+    const tire = new THREE.Mesh(new THREE.TorusGeometry(majorR, crownR, 18, 36), tireMat);
+    tire.castShadow = true;
+    wheelGroup.add(tire);
+
+    // Cast alloy rim barrel
+    const rimRadius = majorR - crownR * 0.45;
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(rimRadius, 0.022, 12, 32), rimMat);
+    wheelGroup.add(rim);
+
+    // Hub
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.14, 16), rimMat);
+    hub.rotation.x = Math.PI / 2;
+    wheelGroup.add(hub);
+
+    // 5 split Y-spokes
+    for (let k = 0; k < 5; k++) {
+      const ang = (k * 2 * Math.PI) / 5;
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(rimRadius * 0.92, 0.018, 0.016), rimMat);
+      spoke.position.set(Math.cos(ang) * rimRadius * 0.46, Math.sin(ang) * rimRadius * 0.46, 0);
+      spoke.rotation.z = ang;
+      wheelGroup.add(spoke);
+    }
+
+    // Brake rotors (dual front, single rear)
+    const rotorSides = isFront ? [-0.068, 0.068] : [-0.075];
+    const rotorR = isFront ? rimRadius * 0.82 : rimRadius * 0.65;
+    for (const zOff of rotorSides) {
+      const rotor = new THREE.Mesh(new THREE.RingGeometry(rotorR * 0.68, rotorR, 28), rotorMat);
+      rotor.position.z = zOff;
+      wheelGroup.add(rotor);
+    }
+
+    return wheelGroup;
+  }
+
   const bikeRoot = new THREE.Group();
   scene.add(bikeRoot);
 
-  const chassisMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, metalness: 0.45, roughness: 0.3 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55 });
-  const tireMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.88 });
+  // Materials
+  const bodyPaintMat = new THREE.MeshStandardMaterial({ color: 0xe11d48, metalness: 0.55, roughness: 0.22 });
+  const carbonMat    = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.25, roughness: 0.55 });
+  const engineMat    = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.65, roughness: 0.38 });
+  const goldForkMat  = new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.82, roughness: 0.22 });
+  const chromeMat    = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.90, roughness: 0.15 });
+  const tireMat      = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.88 });
+  const headlightMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0xe0f2fe, emissiveIntensity: 1.4 });
+  const taillightMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 1.6 });
+  const visorMat     = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.92, roughness: 0.08 });
 
-  const frameMesh = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.32, 0.28), chassisMat);
-  frameMesh.position.set(0.45, 0.32, 0);
-  frameMesh.castShadow = true;
-  bikeRoot.add(frameMesh);
+  // Sculpted Fuel Tank
+  const tankGroup = new THREE.Group();
+  tankGroup.position.set(0.56, 0.54, 0);
+  const tankMain = new THREE.Mesh(new THREE.SphereGeometry(0.24, 20, 16), bodyPaintMat);
+  tankMain.scale.set(1.55, 0.72, 0.88);
+  tankMain.rotation.z = -0.18;
+  tankMain.castShadow = true;
+  tankGroup.add(tankMain);
+  // Tank side radiator shrouds
+  for (const side of [-1, 1]) {
+    const shroud = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.03), bodyPaintMat);
+    shroud.position.set(0.18, -0.06, side * 0.17);
+    shroud.rotation.set(side * 0.18, side * -0.15, -0.45);
+    shroud.castShadow = true;
+    tankGroup.add(shroud);
+  }
+  bikeRoot.add(tankGroup);
 
-  const riderMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.55, 8, 12), darkMat);
-  riderMesh.position.set(0.32, 0.72, 0);
-  riderMesh.rotation.z = -0.35;
-  riderMesh.castShadow = true;
-  bikeRoot.add(riderMesh);
+  // Engine Block, Cylinder Bank & Belly Pan
+  const crankcase = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.26, 0.28), engineMat);
+  crankcase.position.set(0.38, 0.18, 0);
+  crankcase.castShadow = true;
+  bikeRoot.add(crankcase);
 
+  const cylinderBank = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.26, 0.26), engineMat);
+  cylinderBank.position.set(0.54, 0.34, 0);
+  cylinderBank.rotation.z = -0.35;
+  cylinderBank.castShadow = true;
+  bikeRoot.add(cylinderBank);
+
+  const radiator = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.22, 0.34), carbonMat);
+  radiator.position.set(0.75, 0.33, 0);
+  radiator.rotation.z = -0.32;
+  bikeRoot.add(radiator);
+
+  const bellyPan = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.10, 0.24), carbonMat);
+  bellyPan.position.set(0.44, 0.04, 0);
+  bellyPan.rotation.z = 0.08;
+  bikeRoot.add(bellyPan);
+
+  // Trellis Frame Rails
+  for (const side of [-1, 1]) {
+    const railUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.65, 8), bodyPaintMat);
+    railUpper.position.set(0.54, 0.44, side * 0.13);
+    railUpper.rotation.z = Math.PI / 2 - 0.34;
+    bikeRoot.add(railUpper);
+
+    const railLower = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.56, 8), bodyPaintMat);
+    railLower.position.set(0.50, 0.34, side * 0.13);
+    railLower.rotation.z = Math.PI / 2 - 0.52;
+    bikeRoot.add(railLower);
+  }
+
+  // Tail Section, Rider Seat & LED Taillight
+  const tailFairing = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.11, 0.22), bodyPaintMat);
+  tailFairing.position.set(-0.08, 0.52, 0);
+  tailFairing.rotation.z = 0.22;
+  tailFairing.castShadow = true;
+  bikeRoot.add(tailFairing);
+
+  const riderSeat = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.06, 0.24), carbonMat);
+  riderSeat.position.set(0.22, 0.43, 0);
+  riderSeat.rotation.z = 0.05;
+  bikeRoot.add(riderSeat);
+
+  const taillight = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.14), taillightMat);
+  taillight.position.set(-0.36, 0.58, 0);
+  bikeRoot.add(taillight);
+
+  // Exhaust Header & Swept Silencer
+  const muffler = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.038, 0.38, 14), chromeMat);
+  muffler.position.set(-0.12, 0.18, -0.18);
+  muffler.rotation.z = Math.PI / 2 + 0.38;
+  muffler.rotation.y = -0.12;
+  bikeRoot.add(muffler);
+
+  // Tucked Sport-Street Rider (Torso, Arms, Legs, Helmet & Visor)
+  const riderGroup = new THREE.Group();
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.38, 10, 14), carbonMat);
+  torso.position.set(0.32, 0.68, 0);
+  torso.rotation.z = -0.52;
+  torso.castShadow = true;
+  riderGroup.add(torso);
+
+  const jacketAccent = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.32, 0.29), bodyPaintMat);
+  jacketAccent.position.set(0.34, 0.70, 0);
+  jacketAccent.rotation.z = -0.52;
+  riderGroup.add(jacketAccent);
+
+  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.135, 18, 16), bodyPaintMat);
+  helmet.scale.set(1.12, 1.0, 0.96);
+  helmet.position.set(0.56, 0.92, 0);
+  helmet.castShadow = true;
+  riderGroup.add(helmet);
+
+  const visor = new THREE.Mesh(new THREE.SphereGeometry(0.138, 16, 12, -0.6, 1.2, 1.1, 0.55), visorMat);
+  visor.position.set(0.56, 0.92, 0);
+  riderGroup.add(visor);
+
+  for (const side of [-1, 1]) {
+    // Upper + lower arms reaching handlebars
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.34, 6, 10), carbonMat);
+    arm.position.set(0.62, 0.72, side * 0.22);
+    arm.rotation.set(side * 0.25, 0, -1.05);
+    riderGroup.add(arm);
+
+    // Thighs & shins tucked to rearsets
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.30, 6, 10), carbonMat);
+    thigh.position.set(0.24, 0.38, side * 0.16);
+    thigh.rotation.z = -1.15;
+    riderGroup.add(thigh);
+
+    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.28, 6, 10), carbonMat);
+    shin.position.set(0.18, 0.18, side * 0.17);
+    shin.rotation.z = 0.42;
+    riderGroup.add(shin);
+  }
+  bikeRoot.add(riderGroup);
+
+  // Rear Swingarm & Rear Wheel Assembly
   const swingarmPivot = new THREE.Group();
   bikeRoot.add(swingarmPivot);
 
-  const swingarmBar = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.08, 0.18), darkMat);
-  swingarmBar.position.set(-0.28, -0.04, 0);
-  swingarmPivot.add(swingarmBar);
+  for (const side of [-1, 1]) {
+    const armBeam = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.065, 0.032), engineMat);
+    armBeam.position.set(-0.28, -0.04, side * 0.115);
+    armBeam.rotation.z = 0.16;
+    armBeam.castShadow = true;
+    swingarmPivot.add(armBeam);
+  }
 
-  const rearWheelMesh = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.08, 14, 28), tireMat);
-  rearWheelMesh.position.set(-0.56, -0.09, 0);
-  rearWheelMesh.castShadow = true;
+  const rearWheelMesh = buildDetailedWheel(0.23, 0.085, tireMat, engineMat, chromeMat, false);
+  rearWheelMesh.position.set(-0.55, -0.09, 0);
   swingarmPivot.add(rearWheelMesh);
 
+  // Front Steered Assembly (Triple Clamps, Headlight Cowl, USD Gold Forks, Front Wheel)
   const steerHeadGroup = new THREE.Group();
   steerHeadGroup.position.set(0.92, 0.62, 0);
   bikeRoot.add(steerHeadGroup);
@@ -791,32 +978,63 @@ r_steer = 0.15
   const forkGroup = new THREE.Group();
   steerHeadGroup.add(forkGroup);
 
-  const upperFork = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.45, 12), darkMat);
-  upperFork.position.set(0.12, -0.22, 0);
-  upperFork.rotation.z = 0.42;
-  forkGroup.add(upperFork);
+  // Triple clamps
+  for (const yClamp of [0.02, -0.14]) {
+    const clamp = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.025, 0.22), engineMat);
+    clamp.position.set(0.03, yClamp, 0);
+    clamp.rotation.z = 0.42;
+    forkGroup.add(clamp);
+  }
 
-  const handlebar = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.68, 10), chassisMat);
+  // Streetfighter LED Headlight Mask & Flyscreen
+  const headlightMask = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.18, 0.22), bodyPaintMat);
+  headlightMask.position.set(0.14, -0.08, 0);
+  headlightMask.rotation.z = 0.35;
+  headlightMask.castShadow = true;
+  forkGroup.add(headlightMask);
+
+  const headlightLens = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.09, 0.16), headlightMat);
+  headlightLens.position.set(0.21, -0.09, 0);
+  headlightLens.rotation.z = 0.35;
+  forkGroup.add(headlightLens);
+
+  // Tapered Fatbar Handlebar & Grips
+  const handlebar = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.72, 12), engineMat);
+  handlebar.position.set(-0.02, 0.06, 0);
   handlebar.rotation.x = Math.PI / 2;
   forkGroup.add(handlebar);
 
-  const frontWheelMesh = new THREE.Mesh(new THREE.TorusGeometry(0.245, 0.06, 14, 28), tireMat);
+  // Dual Inverted (USD) Gold Fork Tubes & Lower Sliders
+  for (const side of [-1, 1]) {
+    const upperGoldTube = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.44, 14), goldForkMat);
+    upperGoldTube.position.set(0.12, -0.20, side * 0.095);
+    upperGoldTube.rotation.z = 0.42;
+    upperGoldTube.castShadow = true;
+    forkGroup.add(upperGoldTube);
+
+    const lowerSlider = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.34, 12), chromeMat);
+    lowerSlider.position.set(0.24, -0.46, side * 0.095);
+    lowerSlider.rotation.z = 0.42;
+    forkGroup.add(lowerSlider);
+  }
+
+  const frontWheelMesh = buildDetailedWheel(0.245, 0.06, tireMat, engineMat, chromeMat, true);
   frontWheelMesh.position.set(0.31, -0.62, 0);
-  frontWheelMesh.castShadow = true;
   forkGroup.add(frontWheelMesh);
 
+  // Pure Pursuit Lookahead Sphere & Tire Force Arrows
   const targetMarker = new THREE.Mesh(
     new THREE.SphereGeometry(0.22, 16, 16),
     new THREE.MeshBasicMaterial({ color: 0x10b981 })
   );
   scene.add(targetMarker);
 
-  const arrowFront = new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(), 1, 0x0284c7);
-  const arrowRear = new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(), 1, 0xd97706);
+  const arrowFront = new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(), 1, 0x0284c7, 0.24, 0.14);
+  const arrowRear = new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(), 1, 0xd97706, 0.24, 0.14);
   scene.add(arrowFront, arrowRear);
 
   // =========================================================================
-  // 4. ASYNC INITIALIZATION FROM REPO .TXT FILES + SIMULATION LOOP
+  // 5. ASYNC INITIALIZATION FROM REPO .TXT FILES + SIMULATION LOOP
   // =========================================================================
   let activeBikeTxt = FALLBACK_BIKE_TXT;
   let activeRoadTxt = '';
@@ -896,7 +1114,7 @@ r_steer = 0.15
   }
 
   function updateVisuals(tel, cmd) {
-    const [X, Y, Z, phi, theta, psi, delta, sf, beta_s] = bike.state;
+    const [X, Y, Z, phi, theta, psi, delta, sf, beta_s, theta_f, theta_r] = bike.state;
     const localRoadZ = tel.roadZ ?? queryRoadVisualZ(roadPoints, X, Y);
 
     bikeRoot.position.set(X, Z, -Y);
@@ -909,6 +1127,10 @@ r_steer = 0.15
     forkGroup.rotation.y = delta;
     frontWheelMesh.position.y = -0.62 + sf;
 
+    // Spin wheels visually according to wheel spin coordinates
+    frontWheelMesh.rotation.z = -(theta_f || 0);
+    rearWheelMesh.rotation.z = -(theta_r || 0);
+
     // Keep sky dome centered on camera
     skyDome.position.copy(camera.position);
 
@@ -919,44 +1141,88 @@ r_steer = 0.15
       targetMarker.position.set(cmd.debug.targetX, targetRoadZ + 0.25, -cmd.debug.targetY);
     }
 
+    // Rotate tire-frame forces (Fx, Fy) by vehicle yaw psi into ISO inertial coordinates,
+    // then map to Three.js (X_three = X_iso, Y_three = Z_iso, Z_three = -Y_iso).
     const showForces = document.getElementById('chk-forces').checked;
+    const lateralOnly = document.getElementById('chk-lateral-only').checked;
     arrowFront.visible = showForces;
     arrowRear.visible = showForces;
+
     if (showForces) {
-      const fVec = new THREE.Vector3(tel.Fx_f || 0, tel.Fz_f || 0, -(tel.Fy_f || 0));
-      const fLen = Math.min(3.0, fVec.length() / 800);
-      if (fLen > 0.05) {
-        const fx = X + Math.cos(psi) * 1.1;
-        const fy = Y + Math.sin(psi) * 1.1;
+      const cosPsi = Math.cos(psi);
+      const sinPsi = Math.sin(psi);
+
+      // Front Tire Force Vector
+      const fFx = lateralOnly ? 0.0 : (tel.Fx_f || 0);
+      const fFy = tel.Fy_f || 0;
+      const fFz = lateralOnly ? 0.0 : (tel.Fz_f || 0);
+      const fIsoX = fFx * cosPsi - fFy * sinPsi;
+      const fIsoY = fFx * sinPsi + fFy * cosPsi;
+      const fVec = new THREE.Vector3(fIsoX, fFz, -fIsoY);
+      const fScale = lateralOnly ? 450 : 800;
+      const fLen = Math.min(3.5, fVec.length() / fScale);
+
+      if (fLen > 0.04) {
+        const fx = X + cosPsi * 1.1;
+        const fy = Y + sinPsi * 1.1;
         const fz = queryRoadVisualZ(roadPoints, fx, fy);
-        arrowFront.position.set(fx, fz + 0.05, -fy);
+        arrowFront.position.set(fx, fz + 0.06, -fy);
         arrowFront.setDirection(fVec.normalize());
-        arrowFront.setLength(fLen);
+        arrowFront.setLength(fLen, Math.min(0.24, fLen * 0.35), Math.min(0.14, fLen * 0.22));
+      } else {
+        arrowFront.visible = false;
       }
-      const rVec = new THREE.Vector3(tel.Fx_r || 0, tel.Fz_r || 0, -(tel.Fy_r || 0));
-      const rLen = Math.min(3.0, rVec.length() / 800);
-      if (rLen > 0.05) {
-        const rx = X - Math.cos(psi) * 0.4;
-        const ry = Y - Math.sin(psi) * 0.4;
-        arrowRear.position.set(rx, localRoadZ + 0.05, -ry);
+
+      // Rear Tire Force Vector
+      const rFx = lateralOnly ? 0.0 : (tel.Fx_r || 0);
+      const rFy = tel.Fy_r || 0;
+      const rFz = lateralOnly ? 0.0 : (tel.Fz_r || 0);
+      const rIsoX = rFx * cosPsi - rFy * sinPsi;
+      const rIsoY = rFx * sinPsi + rFy * cosPsi;
+      const rVec = new THREE.Vector3(rIsoX, rFz, -rIsoY);
+      const rLen = Math.min(3.5, rVec.length() / fScale);
+
+      if (rLen > 0.04) {
+        const rx = X - cosPsi * 0.4;
+        const ry = Y - sinPsi * 0.4;
+        arrowRear.position.set(rx, localRoadZ + 0.06, -ry);
         arrowRear.setDirection(rVec.normalize());
-        arrowRear.setLength(rLen);
+        arrowRear.setLength(rLen, Math.min(0.24, rLen * 0.35), Math.min(0.14, rLen * 0.22));
+      } else {
+        arrowRear.visible = false;
       }
     }
 
     if (cameraMode === 'chase') {
-      const camOffset = new THREE.Vector3(-5.2, 2.1, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), psi);
-      camera.position.lerp(new THREE.Vector3(X + camOffset.x, Z + camOffset.y, -Y + camOffset.z), 0.15);
-      controls.target.set(X + Math.cos(psi) * 2.5, Z + 0.5, -(Y + Math.sin(psi) * 2.5));
+      controls.enabled = false;
+      const totalYaw = psi + chaseYawOffset;
+      const horizDist = chaseDistance * Math.cos(chasePitch);
+      const vertDist = chaseDistance * Math.sin(chasePitch);
+      const desiredCamPos = new THREE.Vector3(
+        X - horizDist * Math.cos(totalYaw),
+        Z + vertDist,
+        -(Y - horizDist * Math.sin(totalYaw))
+      );
+      camera.position.lerp(desiredCamPos, 0.22);
+      const lookTarget = new THREE.Vector3(
+        X + Math.cos(psi) * 1.4,
+        Z + 0.55,
+        -(Y + Math.sin(psi) * 1.4)
+      );
+      camera.lookAt(lookTarget);
     } else if (cameraMode === 'rider') {
-      const eyeOffset = new THREE.Vector3(0.45, 1.18, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), psi);
+      controls.enabled = false;
+      const eyeOffset = new THREE.Vector3(0.48, 1.12, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), psi);
       camera.position.set(X + eyeOffset.x, Z + eyeOffset.y, -Y + eyeOffset.z);
-      controls.target.set(X + Math.cos(psi) * 12, Z + 0.8 - Math.sin(theta) * 12, -(Y + Math.sin(psi) * 12));
+      camera.lookAt(new THREE.Vector3(X + Math.cos(psi) * 12, Z + 0.78 - Math.sin(theta) * 12, -(Y + Math.sin(psi) * 12)));
     } else if (cameraMode === 'top') {
+      controls.enabled = false;
       camera.position.set(X, Z + 32, -Y);
-      controls.target.set(X, Z, -Y);
+      camera.lookAt(new THREE.Vector3(X, Z, -Y));
+    } else {
+      controls.enabled = true;
+      controls.update();
     }
-    controls.update();
 
     document.getElementById('tel-time').textContent = `${simTime.toFixed(2)}s | ${(cmd.debug?.station ?? 0).toFixed(1)}m`;
     document.getElementById('tel-speed').textContent = `${(tel.speed ?? 0).toFixed(1)} / ${(cmd.debug?.goalSpeed ?? 0).toFixed(1)} m/s`;
@@ -1020,12 +1286,14 @@ r_steer = 0.15
         }
       }
       updateVisuals(bike.telemetry, lastRiderCmd);
+    } else if (cameraMode === 'orbit') {
+      controls.update();
     }
     renderer.render(scene, camera);
   }
 
   // =========================================================================
-  // 5. UI EVENT HANDLERS
+  // 6. UI EVENT HANDLERS
   // =========================================================================
   document.getElementById('btn-run').onclick = () => { running = true; };
   document.getElementById('btn-pause').onclick = () => { running = false; };
@@ -1044,6 +1312,14 @@ r_steer = 0.15
       document.querySelectorAll('#cam-btns button').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       cameraMode = btn.dataset.cam;
+      if (cameraMode === 'chase') {
+        chaseYawOffset = 0.0;
+        chasePitch = 0.34;
+        chaseDistance = 5.4;
+      } else if (cameraMode === 'orbit' && bike) {
+        const [X, Y, Z] = bike.state;
+        controls.target.set(X, Z + 0.55, -Y);
+      }
     };
   });
 
