@@ -287,28 +287,28 @@
 
   <h2>Simulation &amp; Capture</h2>
   <div class="btn-row">
-    <button id="btn-run" class="active">Run</button>
-    <button id="btn-pause">Pause</button>
-    <button id="btn-reset">Reset</button>
-    <button id="btn-rec">Record Video</button>
-    <button id="btn-csv">Download CSV (<span id="csv-count">0</span>)</button>
+    <button id="btn-run" type="button" class="active">Run</button>
+    <button id="btn-pause" type="button">Pause</button>
+    <button id="btn-reset" type="button">Reset</button>
+    <button id="btn-rec" type="button">Record Video</button>
+    <button id="btn-csv" type="button">Download CSV (<span id="csv-count">0</span>)</button>
   </div>
 
   <div style="font-size: 11px; color: var(--muted); margin: 4px 0;">Render Speed</div>
   <div class="btn-row" id="speed-btns">
-    <button data-speed="0.25">0.25x</button>
-    <button data-speed="0.5">0.5x</button>
-    <button data-speed="1" class="active">1.0x</button>
-    <button data-speed="2">2.0x</button>
-    <button data-speed="5">5.0x</button>
+    <button type="button" data-speed="0.25">0.25x</button>
+    <button type="button" data-speed="0.5">0.5x</button>
+    <button type="button" data-speed="1" class="active">1.0x</button>
+    <button type="button" data-speed="2">2.0x</button>
+    <button type="button" data-speed="5">5.0x</button>
   </div>
 
   <div style="font-size: 11px; color: var(--muted); margin: 4px 0;">Camera View (Drag to Orbit)</div>
   <div class="btn-row" id="cam-btns">
-    <button data-cam="chase" class="active">Chase</button>
-    <button data-cam="rider">Rider POV</button>
-    <button data-cam="top">Top-Down</button>
-    <button data-cam="orbit">Free Orbit</button>
+    <button type="button" data-cam="chase" class="active">Chase</button>
+    <button type="button" data-cam="rider">Rider POV</button>
+    <button type="button" data-cam="top">Top-Down</button>
+    <button type="button" data-cam="orbit">Free Orbit</button>
   </div>
 
   <h2>
@@ -317,8 +317,8 @@
   </h2>
   <div class="btn-row">
     <label class="file-btn">Upload Bike .txt<input type="file" id="file-bike" accept=".txt" /></label>
-    <button id="dl-bike">Sample Bike .txt</button>
-    <button id="btn-eig">Eigenvalue Sweep</button>
+    <button id="dl-bike" type="button">Sample Bike .txt</button>
+    <button id="btn-eig" type="button">Eigenvalue Sweep</button>
   </div>
   <div class="status-pill" id="bike-status">Loading default_motorcycle.txt...</div>
 
@@ -328,7 +328,7 @@
   </h2>
   <div class="btn-row">
     <label class="file-btn">Upload Road .txt<input type="file" id="file-road" accept=".txt" /></label>
-    <button id="dl-road">Sample Road .txt</button>
+    <button id="dl-road" type="button">Sample Road .txt</button>
   </div>
   <div class="status-pill" id="road-status">Loading default_road.txt...</div>
 
@@ -338,7 +338,7 @@
   </h2>
   <div class="btn-row">
     <label class="file-btn">Upload Rider .txt<input type="file" id="file-rider" accept=".txt" /></label>
-    <button id="dl-rider">Sample Rider .txt</button>
+    <button id="dl-rider" type="button">Sample Rider .txt</button>
   </div>
   <div class="status-pill" id="rider-status">Loading default_rider_lqr.txt...</div>
 
@@ -427,8 +427,8 @@
     <div class="modal-header">
       <h3>11-DOF Linearized Motorcycle Eigenvalue Sweep (2 &ndash; 35 m/s)</h3>
       <div class="btn-row" style="margin:0;">
-        <button id="btn-eig-dl" class="active">Download Raw CSV</button>
-        <button id="btn-eig-close">Close</button>
+        <button id="btn-eig-dl" type="button" class="active">Download Raw CSV</button>
+        <button id="btn-eig-close" type="button">Close</button>
       </div>
     </div>
     <canvas id="eig-canvas" width="900" height="390"></canvas>
@@ -1132,7 +1132,7 @@ r_steer = 0.25
   scene.add(arrowFront, arrowRear);
 
   // =========================================================================
-  // 5. EIGENVALUE SWEEP PLOTTER & VIDEO RECORDER (ME377 STYLE)
+  // 5. EIGENVALUE SWEEP PLOTTER & VIDEO RECORDER (MP4 / H.264 PRIORITY)
   // =========================================================================
   let lastEigenCSV = '';
 
@@ -1141,8 +1141,8 @@ r_steer = 0.25
     if (lines.length < 2) return;
 
     const speeds = [];
-    const realGrid = []; // [speedIdx][eigIdx]
-    const freqGrid = []; // [speedIdx][eigIdx]
+    const realGrid = [];
+    const freqGrid = [];
 
     for (let i = 1; i < lines.length; i++) {
       const cols = lines[i].split(',').map(Number);
@@ -1164,7 +1164,6 @@ r_steer = 0.25
     const H = canvas.height;
     ctx.clearRect(0, 0, W, H);
 
-    // Background
     ctx.fillStyle = '#090d16';
     ctx.fillRect(0, 0, W, H);
 
@@ -1184,13 +1183,11 @@ r_steer = 0.25
       ctx.lineWidth = 1;
       ctx.strokeRect(x0, y0, w, h);
 
-      // Title
       ctx.fillStyle = '#f0f4f8';
       ctx.font = 'bold 12px -apple-system, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(title, x0 + w / 2, y0 - 12);
 
-      // X-axis ticks (Speed)
       ctx.font = '11px monospace';
       ctx.fillStyle = '#9fb3c8';
       for (let v = Math.ceil(vMin / 5) * 5; v <= vMax; v += 5) {
@@ -1204,7 +1201,6 @@ r_steer = 0.25
       }
       ctx.fillText('Forward Speed v [m/s]', x0 + w / 2, y0 + h + 34);
 
-      // Y-axis ticks
       const step = (yMax - yMin) / 6;
       ctx.textAlign = 'right';
       for (let k = 0; k <= 6; k++) {
@@ -1218,7 +1214,6 @@ r_steer = 0.25
         ctx.fillText(val.toFixed(1), x0 - 6, py + 4);
       }
 
-      // Rotated Y-axis label
       ctx.save();
       ctx.translate(x0 - 40, y0 + h / 2);
       ctx.rotate(-Math.PI / 2);
@@ -1227,7 +1222,6 @@ r_steer = 0.25
       ctx.fillText(yLabel, 0, 0);
       ctx.restore();
 
-      // Stability boundary Re(lambda) = 0
       if (zeroLine && yMin < 0 && yMax > 0) {
         const py0 = y0 + h - ((0 - yMin) / (yMax - yMin)) * h;
         ctx.save();
@@ -1250,7 +1244,6 @@ r_steer = 0.25
     drawAxes(leftX, pad.top, panelW, panelH, 'Modal Growth / Decay Rate vs. Speed', 'Re(λ) [1/s]', reMin, reMax, true);
     drawAxes(rightX, pad.top, panelW, panelH, 'Damped Natural Frequency vs. Speed', 'Im(λ)/(2π) [Hz]', fMin, fMax, false);
 
-    // Plot eigenvalue branches (filtering out ultra-fast tire relaxation roots < -25 1/s)
     const numCols = realGrid[0]?.length ?? 0;
     for (let sIdx = 0; sIdx < speeds.length; sIdx++) {
       const pxL = leftX + ((speeds[sIdx] - vMin) / Math.max(1e-4, vMax - vMin)) * panelW;
@@ -1278,24 +1271,33 @@ r_steer = 0.25
     }
   }
 
-  // Video Recording Controller (MediaRecorder on WebGL Canvas)
+  // Video Recording Controller (H.264 MP4 first, WebM fallback)
   let mediaRecorder = null;
   let recordedChunks = [];
   let isRecording = false;
+  let recordingMime = 'video/mp4';
+  let recordingExt = 'mp4';
 
   function toggleVideoRecording() {
     const btnRec = document.getElementById('btn-rec');
     if (!isRecording) {
       try {
         const stream = renderer.domElement.captureStream(60);
-        const mimeTypes = [
-          'video/webm;codecs=vp9',
-          'video/webm;codecs=vp8',
-          'video/webm'
+        const candidates = [
+          { mime: 'video/mp4;codecs=avc1.42E01E', ext: 'mp4' },
+          { mime: 'video/mp4;codecs=avc1.4D401E', ext: 'mp4' },
+          { mime: 'video/mp4;codecs=avc1', ext: 'mp4' },
+          { mime: 'video/mp4', ext: 'mp4' },
+          { mime: 'video/webm;codecs=h264', ext: 'webm' },
+          { mime: 'video/webm;codecs=vp9', ext: 'webm' },
+          { mime: 'video/webm', ext: 'webm' }
         ];
-        const mimeType = mimeTypes.find(t => MediaRecorder.isTypeSupported(t)) || '';
-        mediaRecorder = mimeType
-          ? new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 6000000 })
+        const chosen = candidates.find(c => MediaRecorder.isTypeSupported(c.mime));
+        recordingMime = chosen ? chosen.mime : '';
+        recordingExt = chosen ? chosen.ext : 'webm';
+
+        mediaRecorder = recordingMime
+          ? new MediaRecorder(stream, { mimeType: recordingMime, videoBitsPerSecond: 8000000 })
           : new MediaRecorder(stream);
 
         recordedChunks = [];
@@ -1303,18 +1305,18 @@ r_steer = 0.25
           if (e.data && e.data.size > 0) recordedChunks.push(e.data);
         };
         mediaRecorder.onstop = () => {
-          const blob = new Blob(recordedChunks, { type: 'video/webm' });
+          const blob = new Blob(recordedChunks, { type: recordingMime || `video/${recordingExt}` });
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url;
-          a.download = `motorcycle_11dof_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.webm`;
+          a.download = `motorcycle_11dof_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.${recordingExt}`;
           a.click();
           setTimeout(() => URL.revokeObjectURL(url), 5000);
         };
 
         mediaRecorder.start(200);
         isRecording = true;
-        btnRec.textContent = 'Stop & Save Video';
+        btnRec.textContent = `Stop & Save .${recordingExt.toUpperCase()}`;
         btnRec.classList.add('recording');
       } catch (err) {
         alert('Video recording is not supported in this browser: ' + err.message);
@@ -1339,32 +1341,84 @@ r_steer = 0.25
   let bike = null;
   let rider = null;
   let running = false;
+  let trackFinished = false;
   let simTime = 0.0;
   let renderSpeed = 1.0;
   let cameraMode = 'chase';
   let csvRows = [];
   let lastCsvLogTime = -1;
   let lastRiderCmd = { tauSteer: 0, tauLean: 0, throttle: 0, brakeF: 0, brakeR: 0, debug: {} };
+  let lastFrameTime = performance.now();
+
+  function setRunButtonsState(isRunning) {
+    const btnRun = document.getElementById('btn-run');
+    const btnPause = document.getElementById('btn-pause');
+    if (isRunning) {
+      btnRun.classList.add('active');
+      btnPause.classList.remove('active');
+    } else {
+      btnPause.classList.add('active');
+      btnRun.classList.remove('active');
+    }
+  }
+
+  function placeBikeAtTrackStart(targetSpeed = 14.0) {
+    if (!bike || !rider) return;
+    const startSpeed = Math.max(4.0, targetSpeed);
+    bike.reset(startSpeed);
+    if (rider.reset) rider.reset();
+
+    // Short 0.25s upright trim settle so suspension sags cleanly without leaning
+    for (let i = 0; i < 125; i++) {
+      const phi = bike.state[3];
+      const pRate = bike.state[12];
+      bike.step(0.002, { tauSteer: 22 * phi + 4.0 * pRate, throttle: 0.12, brakeF: 0, brakeR: 0 });
+    }
+
+    const startX = roadPoints[0]?.X ?? 0;
+    const startY = roadPoints[0]?.Y ?? 0;
+    const startZ = roadPoints[0]?.Z ?? 0;
+    const startPsi = roadPoints.length >= 2
+      ? Math.atan2(roadPoints[1].Y - roadPoints[0].Y, roadPoints[1].X - roadPoints[0].X)
+      : 0;
+
+    // Zero all lateral/roll/steer states so loop wrap or reset enters straight trim
+    bike.state[0] = startX;
+    bike.state[1] = startY;
+    bike.state[2] = startZ + 0.42;
+    bike.state[3] = 0.0;        // phi (roll)
+    bike.state[5] = startPsi;   // psi (yaw aligned with road tangent)
+    bike.state[6] = 0.0;        // delta (steer)
+    bike.state[11] = 0.0;       // vy (lateral velocity)
+    bike.state[13] = 0.0;       // dphi (roll rate)
+    bike.state[15] = 0.0;       // dpsi (yaw rate)
+    bike.state[16] = 0.0;       // ddelta (steer rate)
+
+    lastRiderCmd = rider.update(0.01, bike.state, roadPoints);
+    if (bike.telemetry) {
+      bike.telemetry.X = startX;
+      bike.telemetry.Y = startY;
+      bike.telemetry.Z = bike.state[2];
+      bike.telemetry.roadZ = startZ;
+      bike.telemetry.rollDeg = 0;
+      bike.telemetry.yawDeg = (startPsi * 180) / Math.PI;
+      bike.telemetry.steerDeg = 0;
+    }
+  }
 
   function resetSimulation() {
     if (!bike || !rider) return;
     simTime = 0.0;
+    trackFinished = false;
     csvRows = [];
     lastCsvLogTime = -1;
-    bike.reset(14.0);
-    if (rider.reset) rider.reset();
+    lastFrameTime = performance.now();
 
-    for (let i = 0; i < 175; i++) {
-      const phi = bike.state[3];
-      const pRate = bike.state[12];
-      bike.step(0.002, { tauSteer: 18 * phi + 3.5 * pRate, throttle: 0.15, brakeF: 0, brakeR: 0 });
-    }
-    bike.state[0] = roadPoints[0]?.X ?? 0;
-    bike.state[1] = roadPoints[0]?.Y ?? 0;
-    bike.state[2] = (roadPoints[0]?.Z ?? 0) + 0.42;
-    bike.state[5] = roadPoints.length >= 2
-      ? Math.atan2(roadPoints[1].Y - roadPoints[0].Y, roadPoints[1].X - roadPoints[0].X)
-      : 0;
+    placeBikeAtTrackStart(14.0);
+
+    // Always render immediately so Reset works visibly even while paused
+    updateVisuals(bike.telemetry, lastRiderCmd);
+    renderer.render(scene, camera);
   }
 
   async function initSimulator() {
@@ -1406,9 +1460,11 @@ r_steer = 0.25
 
     resetSimulation();
     running = true;
+    setRunButtonsState(true);
   }
 
   function updateVisuals(tel, cmd) {
+    if (!bike || !tel) return;
     const [X, Y, Z, phi, theta, psi, delta, sf, beta_s, theta_f, theta_r] = bike.state;
     const localRoadZ = tel.roadZ ?? queryRoadVisualZ(roadPoints, X, Y);
 
@@ -1493,7 +1549,7 @@ r_steer = 0.25
         Z + vertDist,
         -(Y - horizDist * Math.sin(totalYaw))
       );
-      camera.position.lerp(desiredCamPos, 0.22);
+      camera.position.lerp(desiredCamPos, 0.25);
       const lookTarget = new THREE.Vector3(
         X + Math.cos(psi) * 1.4,
         Z + 0.55,
@@ -1545,20 +1601,62 @@ r_steer = 0.25
     document.getElementById('csv-count').textContent = csvRows.length;
   }
 
-  let lastFrameTime = performance.now();
   function animate(now) {
     requestAnimationFrame(animate);
-    const frameDt = Math.min(0.05, (now - lastFrameTime) / 1000);
+    const frameDt = Math.min(0.05, Math.max(0, (now - lastFrameTime) / 1000));
     lastFrameTime = now;
 
     if (running && bike && rider) {
       const physicsDt = 0.002;
       const subSteps = Math.round((frameDt * renderSpeed) / physicsDt);
+      const maxStation = roadPoints[roadPoints.length - 1].station;
+      const loopEnabled = document.getElementById('chk-loop').checked;
 
       for (let s = 0; s < subSteps; s++) {
-        if (s % 5 === 0) {
+        const curStation = lastRiderCmd.debug?.station ?? 0;
+
+        // Check end-of-road behavior
+        if (curStation >= maxStation - 2.0) {
+          if (loopEnabled) {
+            // Cleanly re-enter track start in straight-line trim at current speed
+            const carrySpeed = Math.max(8.0, bike.telemetry?.speed ?? 14.0);
+            placeBikeAtTrackStart(carrySpeed);
+            continue;
+          } else {
+            // Smoothly brake to a stop at the end of the road
+            const spd = bike.telemetry?.speed ?? 0;
+            if (spd <= 0.35) {
+              bike.state[10] = 0; // vx = 0
+              bike.state[11] = 0; // vy = 0
+              bike.state[13] = 0; // dphi = 0
+              bike.state[15] = 0; // dpsi = 0
+              lastRiderCmd = {
+                ...lastRiderCmd,
+                tauSteer: 0,
+                throttle: 0,
+                brakeF: 0,
+                brakeR: 0
+              };
+              trackFinished = true;
+              running = false;
+              setRunButtonsState(false);
+              break;
+            } else {
+              const phi = bike.state[3];
+              const pRate = bike.state[12];
+              lastRiderCmd = {
+                ...lastRiderCmd,
+                tauSteer: 24.0 * phi + 4.5 * pRate,
+                throttle: 0.0,
+                brakeF: 0.65,
+                brakeR: 0.45
+              };
+            }
+          }
+        } else if (s % 5 === 0) {
           lastRiderCmd = rider.update(0.01, bike.state, roadPoints);
         }
+
         const tel = bike.step(physicsDt, lastRiderCmd);
         simTime += physicsDt;
 
@@ -1577,16 +1675,6 @@ r_steer = 0.25
             lastRiderCmd.brakeF.toFixed(3), lastRiderCmd.brakeR.toFixed(3)
           ].join(','));
         }
-
-        const maxStation = roadPoints[roadPoints.length - 1].station;
-        if (document.getElementById('chk-loop').checked && (lastRiderCmd.debug?.station ?? 0) >= maxStation - 5) {
-          bike.state[0] = roadPoints[0]?.X ?? 0;
-          bike.state[1] = roadPoints[0]?.Y ?? 0;
-          bike.state[2] = (roadPoints[0]?.Z ?? 0) + 0.42;
-          bike.state[5] = roadPoints.length >= 2
-            ? Math.atan2(roadPoints[1].Y - roadPoints[0].Y, roadPoints[1].X - roadPoints[0].X)
-            : 0;
-        }
       }
       updateVisuals(bike.telemetry, lastRiderCmd);
     } else if (cameraMode === 'orbit') {
@@ -1598,18 +1686,31 @@ r_steer = 0.25
   // =========================================================================
   // 7. UI EVENT HANDLERS
   // =========================================================================
-  document.getElementById('btn-run').onclick = () => {
+  document.getElementById('btn-run').onclick = (e) => {
+    e.preventDefault();
+    if (trackFinished) {
+      resetSimulation();
+    }
+    lastFrameTime = performance.now();
     running = true;
-    document.getElementById('btn-run').classList.add('active');
-    document.getElementById('btn-pause').classList.remove('active');
+    setRunButtonsState(true);
   };
-  document.getElementById('btn-pause').onclick = () => {
+
+  document.getElementById('btn-pause').onclick = (e) => {
+    e.preventDefault();
     running = false;
-    document.getElementById('btn-pause').classList.add('active');
-    document.getElementById('btn-run').classList.remove('active');
+    setRunButtonsState(false);
   };
-  document.getElementById('btn-reset').onclick = resetSimulation;
-  document.getElementById('btn-rec').onclick = toggleVideoRecording;
+
+  document.getElementById('btn-reset').onclick = (e) => {
+    e.preventDefault();
+    resetSimulation();
+  };
+
+  document.getElementById('btn-rec').onclick = (e) => {
+    e.preventDefault();
+    toggleVideoRecording();
+  };
 
   document.querySelectorAll('#speed-btns button').forEach(btn => {
     btn.onclick = () => {
@@ -1631,6 +1732,10 @@ r_steer = 0.25
       } else if (cameraMode === 'orbit' && bike) {
         const [X, Y, Z] = bike.state;
         controls.target.set(X, Z + 0.55, -Y);
+      }
+      if (!running && bike) {
+        updateVisuals(bike.telemetry, lastRiderCmd);
+        renderer.render(scene, camera);
       }
     };
   });
@@ -1655,6 +1760,7 @@ r_steer = 0.25
     if (!bike || !rider) return;
     wasRunningBeforeModal = running;
     running = false;
+    setRunButtonsState(false);
     const bench = new VehicleBenchmark(bike, rider);
     lastEigenCSV = bench.exportEigenvalueSweepCSV(2.0, 35.0, 1.0);
     renderEigenvaluePlot(lastEigenCSV);
@@ -1670,13 +1776,17 @@ r_steer = 0.25
 
   document.getElementById('btn-eig-close').onclick = () => {
     eigModal.classList.remove('open');
+    lastFrameTime = performance.now();
     running = wasRunningBeforeModal;
+    setRunButtonsState(running);
   };
 
   eigModal.onclick = (e) => {
     if (e.target === eigModal) {
       eigModal.classList.remove('open');
+      lastFrameTime = performance.now();
       running = wasRunningBeforeModal;
+      setRunButtonsState(running);
     }
   };
 
